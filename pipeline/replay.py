@@ -4,6 +4,7 @@ The original line is never changed. Each edited version is saved as a new raw re
 so we can always see what arrived and what a person changed.
 """
 
+import re
 import sqlite3
 
 import config
@@ -42,8 +43,10 @@ def one_line(text: str, name: str) -> str:
     return text
 
 
-def check_same_record(feed: Feed, original: sqlite3.Row, new_key: str | None) -> None:
+def check_same_record(feed: Feed, original: sqlite3.Row, content: str, new_key: str | None) -> None:
     """A fix must fix THIS record. The ID may only change when the ID itself was the problem."""
+    if "not valid UTF-8" in original["reason"] and re.search(r"\\x[89a-f][0-9a-f]", content):
+        raise RecordError("whole line", "the unreadable character is still there (it looks like \\xe9). Type the right letter instead")
     old_key = original["record_key"]
     if old_key and new_key != old_key and original["field"] != feed.key:
         raise RecordError(feed.key, f"this record is {old_key}, and the fixed version must keep that {feed.key}")
@@ -72,7 +75,7 @@ def replay_record(conn: sqlite3.Connection, quarantine_id: int, content: str, he
         raw_id = save_raw(conn, f"fix of set-aside record {quarantine_id}: {feed.file_name}", attempts + 1, header, content)
         new_key = visible_key(feed, header, content)
         try:
-            check_same_record(feed, row, new_key)
+            check_same_record(feed, row, content, new_key)
             outcome = try_line(conn, feed, header, content, raw_id)
             if outcome == "skipped" and row["record_key"] and new_key != row["record_key"]:
                 raise RecordError(feed.key, f"this is a copy of {new_key}, which is already loaded, so it does not "

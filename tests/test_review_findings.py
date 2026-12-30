@@ -140,7 +140,7 @@ def test_a_cancelled_order_that_was_collected_says_so(empty):
     refresh(empty)
     row = empty.execute("SELECT * FROM exceptions").fetchone()
     assert "did collect the package" in row["explanation"]
-    assert "does show a collection" in dispute_email(empty, row["id"])["body"]
+    assert "you collected the package" in dispute_email(empty, row["id"])["body"]
     assert "Nothing should be owed" not in json.loads(row["calculation"])
 
 
@@ -169,7 +169,9 @@ def test_a_wrong_carriers_bill_does_not_make_the_right_one_extra(empty):
     refresh(empty)
     assert [row[0] for row in empty.execute("SELECT id FROM exceptions")] == ["OVR-INV-1"]
     email = dispute_email(empty, "OVR-INV-1")
-    assert email["to"].startswith("Quickhaul") and "Northline already billed this order on invoice INV-2" in email["body"]
+    assert email["to"].startswith("Quickhaul") and "given to a different carrier" in email["body"]
+    # One carrier must not learn another's name or invoice number from us.
+    assert "Northline" not in email["body"] and "INV-2" not in email["body"]
 
 
 def test_resending_a_corrected_file_clears_its_quarantine(empty):
@@ -285,3 +287,26 @@ def test_the_form_shows_the_whole_line_when_a_field_is_repeated():
     assert record_fields(None, '{"a": "1", "a": "2"}') is None
     assert record_fields(None, '{"a": "1", "b": "2"}') == [["a", "1"], ["b", "2"]]
     assert record_fields("a,b", '1,"2,3"') == [["a", "1"], ["b", "2,3"]]
+
+
+def test_only_the_carrier_that_collected_is_said_to_have_collected(empty):
+    load(empty, [order(status="Cancelled")], [event(status="PickedUp", time="2026-12-06T10:00:00Z")], [bill(carrier="QUICKHAUL")])
+    refresh(empty)
+    row = empty.execute("SELECT * FROM exceptions").fetchone()
+    assert "Northline did collect the package" in row["explanation"]
+    assert "collected" not in dispute_email(empty, row["id"])["body"]
+
+
+def test_the_customer_email_names_the_carrier_that_sent_the_update(empty):
+    from pipeline.diagnose import customer_email
+    load(empty, [order(promised="2026-12-28", status="Shipped")],
+         [event(status="InTransit", time="2026-12-29T10:00:00Z", carrier="QUICKHAUL")])
+    refresh(empty)
+    assert "update from Quickhaul" in customer_email(empty)["body"]
+
+
+def test_an_unreadable_byte_must_be_typed_again(empty):
+    ingest.load_text(empty, "orders", (ORDER_COLUMNS + "\n" + order()).replace("Test Co", "Caf\udce9"))
+    text = empty.execute("SELECT content FROM quarantine").fetchone()[0]
+    assert "still there" in replay_record(empty, 1, text)["reason"]
+    assert replay_record(empty, 1, text.replace("\\xe9", "\u00e9"))["outcome"] == "loaded"

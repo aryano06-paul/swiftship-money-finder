@@ -251,8 +251,9 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
             return None   # it was delivered after all, so check_status_conflict sends it to review
         story = f"The order was cancelled and never delivered, but {billed_by} still sent {bill_id}."
         if shipment.events:
-            story += (f" Tracking shows {billed_by} did collect the package on {time_text(event_time(shipment.events[0]))}, "
-                      "so they may ask for a collection fee.")
+            pickup = shipment.events[0]
+            story += (f" Tracking shows that {carrier_name(pickup['carrier_code'])} did collect the package on "
+                      f"{time_text(event_time(pickup))}, so a collection fee may be due.")
         return overcharge("billed_but_cancelled", billed, "Billed, but cancelled", story,
                           [f"Billed: {billed_text}", "Deliveries made: 0", f"To claim back: {usd_text(billed)}"], [bill])
     if order["carrier_code"] == "UNKNOWN":

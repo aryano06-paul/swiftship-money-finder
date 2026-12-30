@@ -44,7 +44,7 @@ CONTRACTED = re.compile(r"contracted rate[^$\n]{0,25}\$([\d,.]*\d)", re.IGNORECA
 BILLED = re.compile(r"amount billed[^$\u20ac\u20b9\n]{0,10}([$\u20ac\u20b9])([\d,.]*\d)", re.IGNORECASE)
 DISPUTED = re.compile(r"(?:in dispute|disput(?:e|ing)|credit note for)[^$\n]{0,10}\$([\d,.]*\d)", re.IGNORECASE)
 # "Late deliveries cost $875.10" uses a real total, but of the wrong kind of problem.
-LABELLED_TOTALS = {kind: re.compile(label + r"(?:(?! and )[^$.;,\n]){0,40}\$([\d,.]*\d)", re.IGNORECASE) for kind, label in {
+LABELLED_TOTALS = {kind: re.compile(label + r"\w*(?:(?! and) \w+){0,3}:? \$([\d,.]*\d)", re.IGNORECASE) for kind, label in {
     "sla_breach": r"late (?:deliver|penalt)", "billing_overcharge": r"overcharge",
     "stalled_shipment": r"(?:stuck|stalled) (?:package|shipment)"}.items()}
 NUMBER_WORDS = {word: str(number) for number, word in enumerate(
@@ -188,7 +188,8 @@ def split_by_order(line: str, orders: dict[str, Facts]) -> list[str]:
 def check_late_counts(line: str, late: dict[str, tuple[int, int]]) -> list[str]:
     """'Northline was late on x of y orders' must be Northline's own count."""
     problems = []
-    line = re.sub(r"\b[A-Za-z]+\b", lambda word: NUMBER_WORDS.get(word.group(0).lower(), word.group(0)), line)
+    if re.search(r"\blate\b", line):   # "Eight of 19 orders were late"
+        line = re.sub(r"\b[A-Za-z]+\b", lambda word: NUMBER_WORDS.get(word.group(0).lower(), word.group(0)), line)
     for match in LATE_COUNT.finditer(line):
         pair = (int(match.group(1)), int(match.group(2)))
         before, after = line[:match.start()], line[match.end():].split(".")[0]
@@ -242,9 +243,11 @@ def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Fa
     for number in CONTRACTED.findall(line):
         if allowed.contracted and to_cents(number) not in allowed.contracted:
             problems.append(f"${number} is not the contracted rate{about}")
+    tolerance = round_to_cents(config.TOLERANCE_MIN_USD)
     for kind, pattern in LABELLED_TOTALS.items():
         for number in pattern.findall(line):
-            if not owners and not near and (kind, to_cents(number)) not in overall.totals_of_type and "." in number:
+            if not owners and not near and "." in number and (
+                    (kind, to_cents(number)) not in overall.totals_of_type and to_cents(number) != tolerance):
                 problems.append(f"${number} is not a total for {kind.replace('_', ' ')}")
     for sign, number in BILLED.findall(line):
         if allowed.billed and (sign, to_cents(number)) not in allowed.billed:
