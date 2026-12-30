@@ -6,6 +6,8 @@ A simple dashboard shows the VP of Operations where the money goes and what to d
 
 Live link: https://swiftship-money-finder.onrender.com
 
+For the VP of Operations: [CUSTOMER_HANDOVER.md](CUSTOMER_HANDOVER.md)
+
 The free host sleeps when nobody uses it, so the first visit can take about a minute.
 
 All data is invented sample data for December 2026.

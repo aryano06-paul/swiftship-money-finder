@@ -92,6 +92,12 @@ def test_figures_belong_to_the_name_beside_them(built, text, ok):
     assert (check_text(built, text + "\n") == []) is ok
 
 
+def test_money_not_yet_lost_may_be_added_together(built):
+    # 1,458.10 to claim back + 1,495.00 to prevent = 2,953.10
+    assert check_text(built, "The opportunity is $2,953.10.\n") == []
+    assert check_text(built, "The opportunity is $2,953.20.\n") != []
+
+
 def test_true_subtotals_are_accepted(built):
     text = "Bills with no order are $583.00.\nORD-1025 puts $420.50 at risk.\n"
     assert check_text(built, text) == []

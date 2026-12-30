@@ -135,6 +135,8 @@ def overall_facts(conn: sqlite3.Connection) -> tuple[Facts, dict[str, tuple[int,
     """Totals and the dates we set ourselves. Returns the facts and the late count for each carrier and overall."""
     s = summarize(conn)
     amounts = [s["total_cents"], s["estimate_cents"], s["assumed_cents"], round_to_cents(config.TOLERANCE_MIN_USD)]
+    # What can still be recovered or prevented, added together: everything that is not already lost.
+    amounts.append(s["by_group"]["claim_back"]["amount_cents"] + s["by_group"]["prevent"]["amount_cents"])
     # Every true subtotal may be quoted: by type, by carrier, by type and tier, and so on.
     columns = ["type", "rule", "carrier_code", "tier", "money_group"]
     for size in range(1, len(columns) + 1):
