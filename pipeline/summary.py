@@ -49,11 +49,11 @@ def fix_text(kind: str, carrier: str, tier: str | None) -> str:
     """The action that would stop this group of problems."""
     name = carrier_name(carrier)
     if kind == "sla_breach":
-        return f"Move time-critical {tier} orders off {name}"
+        return f"Move late {tier} orders off {name}"
     if kind == "billing_overcharge":
-        return f"Check every {name} bill for {tier} orders before paying"
+        return f"Check {name} bills on {tier} orders before paying"
     if kind == "stalled_shipment":
-        return f"Chase silent {name} packages for {tier} customers at {config.STALLED_HOURS} hours"
+        return f"Chase stuck {name} packages ({tier}) at {config.STALLED_HOURS} hours"
     if tier is None:
         return f"Hold {name} bills and claims that match no order"
     return f"Check {tier} refund claims on {name} deliveries before paying"

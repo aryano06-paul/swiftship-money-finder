@@ -1,0 +1,396 @@
+"use strict";
+// The page asks the API for everything. It adds no figures of its own.
+// All data goes in through textContent, never as HTML, so a raw record cannot run code.
+
+const ROWS_AT_FIRST = 9;
+const TYPE_NAMES = {
+  sla_breach: "Late delivery",
+  billing_overcharge: "Overcharged",
+  stalled_shipment: "Stuck in transit",
+  orphan_or_conflict: "No match or conflict",
+};
+const state = { everything: null, groups: [], selected: null, showAll: false, request: 0 };
+
+const byId = (id) => document.getElementById(id);
+
+/** Make an element. Children are text or other elements. */
+function el(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name === "onclick") node.addEventListener("click", value);
+    else if (value === true) node.setAttribute(name, "");
+    else if (value !== false && value !== null) node.setAttribute(name, value);
+  }
+  node.append(...children.filter((child) => child !== null));
+  return node;
+}
+
+/** Cents to text: 120050 becomes $1,200.50. */
+function money(cents) {
+  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
+
+async function api(path, options) {
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new Error("The server did not answer. Check your connection and reload the page.");
+  }
+  const body = await response.json().catch(() => ({ error: "The server sent something we could not read." }));
+  if (!response.ok) throw new Error(body.error || "Something went wrong.");
+  return body;
+}
+
+function showError(error) {
+  const box = byId("page-error");
+  box.textContent = error.message;
+  box.hidden = false;
+}
+
+// ---- left side: always about the whole company -----------------------------------------
+
+function headlineText(summary) {
+  const types = Object.entries(summary.by_type).sort((a, b) => b[1].amount_cents - a[1].amount_cents);
+  if (summary.total_cents === 0) return "We found no money at risk in these records.";
+  const first = {
+    sla_breach: "Late deliveries are costing you the most.",
+    billing_overcharge: "Carrier overcharges are costing you the most.",
+    stalled_shipment: "Stuck packages are your biggest risk.",
+    orphan_or_conflict: "Records that do not match are your biggest risk.",
+  }[types[0][0]];
+  const carriers = Object.entries(summary.late.by_carrier)
+    .filter(([code]) => code !== "UNKNOWN")
+    .sort((a, b) => b[1].late / b[1].orders - a[1].late / a[1].orders);
+  if (!carriers.length || carriers[0][1].late === 0) return first;
+  const [code, worst] = carriers[0];
+  const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  const rank = carriers.length > 1 ? `, the worst rate of your ${numbers[carriers.length] || carriers.length} carriers` : "";
+  return `${first} ${summary.carrier_names[code]} is late on ${worst.late} of ${worst.orders} orders${rank}.`;
+}
+
+function drawSide(summary) {
+  byId("headline").textContent = headlineText(summary);
+  byId("fixes").replaceChildren(...summary.top_fixes.map((fix) =>
+    el("li", {}, el("span", {}, fix.action), el("strong", {}, money(fix.amount_cents)))));
+  byId("set-aside-title").textContent = `${count(summary.quarantined, "record", "records")} set aside`;
+}
+
+// ---- top and cards: follow the filters -----------------------------------------------------
+
+function drawTop(summary, filters) {
+  const names = [filters.carrier && summary.carrier_names[filters.carrier], filters.tier, TYPE_NAMES[filters.type]].filter(Boolean);
+  const filtered = names.length > 0;
+  byId("total-label").textContent = `${filtered ? `At risk for ${names.join(", ")}` : "Total at risk"}, ${summary.period} (sample data)`;
+  byId("total").textContent = money(summary.total_cents);
+  const groups = [
+    ["Already lost", "lost", "late penalties"],
+    ["Can claim back", "claim_back", "from carriers"],
+    ["Can still prevent", "prevent", "stuck packages, claims"],
+  ];
+  byId("groups").replaceChildren(...groups.map(([title, key, note]) => el("div", {},
+    el("dt", {}, title), el("dd", {}, money(summary.by_group[key].amount_cents), el("div", { class: "quiet" }, note)))));
+  byId("estimate").textContent = filtered
+    ? `This is part of the ${money(state.everything.total_cents)} total. Clear the filters to see all of it.`
+    : `You estimated ${money(summary.estimate_cents).replace(".00", "")} a month. We can trace ${money(summary.total_cents)} ` +
+      `(${summary.traced_percent}%) in these records. Manual spreadsheet time is not counted.`;
+}
+
+function drawCards(summary, filters) {
+  const biggest = Math.max(...Object.values(summary.by_type).map((part) => part.amount_cents));
+  const notes = {
+    sla_breach: () => `${summary.late.late} of ${summary.late.orders} orders late (${summary.late.percent}%)`,
+    billing_overcharge: (n) => `${count(n, "bill", "bills")} to dispute`,
+    stalled_shipment: (n) => `${count(n, "package", "packages")}, ${summary.stalled_hours}+ hours`,
+    orphan_or_conflict: (n) => `${count(n, "record", "records")} to question`,
+  };
+  byId("cards").replaceChildren(...Object.entries(summary.by_type).map(([type, part]) => {
+    const hiddenByFilter = filters.type && filters.type !== type;
+    const highlight = biggest > 0 && part.amount_cents === biggest;
+    return el("article", { class: highlight ? "card biggest" : "card" },
+      el("h2", {}, TYPE_NAMES[type]),
+      el("p", { class: "value" }, money(part.amount_cents)),
+      el("p", { class: "quiet" }, hiddenByFilter ? "Hidden by your filter" : notes[type](part.count)));
+  }));
+}
+
+function drawBars(summary) {
+  const rows = Object.keys(summary.carrier_names)
+    .map((code) => ({
+      name: summary.carrier_names[code],
+      cents: summary.by_carrier[code]?.amount_cents ?? 0,
+      late: summary.late.by_carrier[code],
+      known: code !== "UNKNOWN",
+    }))
+    .filter((row) => row.known || row.cents > 0)
+    .sort((a, b) => b.cents - a.cents);
+  const most = Math.max(1, ...rows.map((row) => row.cents));
+  byId("bars").replaceChildren(...rows.map((row, index) => {
+    const bar = el("div", { class: index === 0 && row.cents > 0 ? "bar most" : "bar" });
+    bar.style.width = `${(row.cents / most) * 100}%`;
+    return el("div", {},
+      el("div", { class: "bar-head" }, el("span", {}, row.name), el("span", {}, money(row.cents))), bar,
+      el("p", { class: "quiet" }, row.late ? `${row.late.late} of ${row.late.orders} orders late` : "No orders in this view"));
+  }));
+}
+
+// ---- the problem list -------------------------------------------------------------------------
+
+/** One row per order: two problems on one order are shown together with the combined amount. */
+function groupByOrder(exceptions) {
+  const groups = new Map();
+  for (const item of exceptions) {
+    if (!groups.has(item.order_id)) groups.set(item.order_id, { ...item, amount_cents: 0, problems: [] });
+    const group = groups.get(item.order_id);
+    group.amount_cents += item.amount_cents;
+    group.problems.push(item);
+  }
+  return [...groups.values()].sort((a, b) => b.amount_cents - a.amount_cents);
+}
+
+/** "Late and overcharged" for a pair the list sees often, otherwise the problems one after another. */
+function describe(group) {
+  if (group.problems.length === 1) return group.problems[0].problem;
+  const types = new Set(group.problems.map((item) => item.type));
+  if (types.has("sla_breach") && types.has("billing_overcharge")) return "Late and overcharged";
+  if (types.has("sla_breach") && types.has("stalled_shipment")) return "Late and no updates";
+  return group.problems.map(({ problem }, index) => (index ? problem[0].toLowerCase() + problem.slice(1) : problem)).join(" and ");
+}
+
+function drawRows() {
+  const shown = state.showAll ? state.groups : state.groups.slice(0, ROWS_AT_FIRST);
+  byId("rows").replaceChildren(...shown.map((group) => {
+    const selected = group.order_id === state.selected;
+    return el("tr", { class: selected ? "selected" : null },
+      el("td", {}, el("button", {
+        type: "button", class: "row-button", "aria-pressed": String(selected), "data-id": group.id,
+        "aria-label": `${group.order_id}, ${describe(group)}, ${money(group.amount_cents)}`,
+        onclick: () => select(group, true),
+      }, group.order_id)),
+      el("td", {}, group.tier || "No order"),
+      el("td", {}, group.carrier),
+      el("td", {}, describe(group)),
+      el("td", { class: "amount" }, group.amount_cents === 0 ? "To check" : money(group.amount_cents)));
+  }));
+  const total = state.groups.length;
+  byId("list-note").textContent = total === 0
+    ? "No problems match these filters."
+    : `Showing ${shown.length} of ${count(total, "order", "orders")} with problems, highest amount first. ` +
+      `As of ${state.everything.as_of_text}.`;
+  const more = byId("show-all");
+  more.hidden = total <= ROWS_AT_FIRST;
+  more.textContent = state.showAll ? "Show fewer" : `Show all ${total}`;
+}
+
+// ---- the right panel -----------------------------------------------------------------------------
+
+async function select(group, byPerson = false) {
+  state.selected = group.order_id;
+  for (const button of document.querySelectorAll(".row-button")) {
+    const selected = button.textContent === group.order_id;
+    button.setAttribute("aria-pressed", String(selected));
+    button.closest("tr").classList.toggle("selected", selected);
+  }
+  const panel = byId("panel");
+  try {
+    const detail = await api(`/api/exceptions/${encodeURIComponent(group.id)}`);
+    if (state.selected !== group.order_id) return; // the person already chose another row
+    drawPanel(detail);
+  } catch (error) {
+    panel.replaceChildren(el("h2", {}, group.order_id), el("p", { role: "alert" }, error.message));
+  }
+  if (byPerson && window.matchMedia("(max-width: 1240px)").matches) {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panel.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    panel.focus({ preventScroll: true });
+  }
+}
+
+function compareTable(rows) {
+  const show = (cell) => el("td", {}, cell.differs && cell.text ? el("span", { class: "differs" }, cell.text) : cell.text);
+  return el("div", { class: "compare-box" }, el("table", { class: "compare" },
+    el("thead", {}, el("tr", {}, el("td"), el("th", { scope: "col" }, "Order"), el("th", { scope: "col" }, "Tracking"),
+      el("th", { scope: "col" }, "Bill"))),
+    el("tbody", {}, ...rows.map((row) => el("tr", {}, el("th", { scope: "row" }, row.label),
+      show(row.order), show(row.tracking), show(row.bill))))));
+}
+
+function drawPanel(detail) {
+  const order = detail.order;
+  const foreign = order && order.currency !== "USD" ? ` (${order.original_value_text})` : "";
+  const parts = [
+    el("h2", {}, `Order ${detail.order_id}`),
+    el("p", { class: "quiet" }, order
+      ? `${order.customer_name}, ${order.tier} customer, ${order.value_text} order${foreign}`
+      : "No matching order in the order file"),
+    compareTable(detail.comparison),
+  ];
+  for (const problem of detail.problems) {
+    parts.push(el("div", { class: "problem" },
+      el("p", { class: "sum" }, el("span", {}, problem.problem), el("span", {}, money(problem.amount_cents))),
+      el("p", {}, problem.explanation),
+      el("ul", { class: "steps quiet" }, ...problem.calculation.map((step) => el("li", {}, step)))));
+  }
+  parts.push(el("p", { class: "sum at-risk" }, el("span", {}, "At risk on this order"), el("span", {}, money(detail.total_cents))));
+  for (const problem of detail.problems.filter((item) => item.type === "billing_overcharge")) {
+    parts.push(el("button", { type: "button", class: "primary", "data-dispute": problem.id, onclick: () => openEmail(problem.id) },
+      `Dispute ${money(problem.amount_cents)} overcharge`));
+  }
+  const text = assumption(detail);
+  if (text) parts.push(el("p", { class: "quiet assumption" }, text));
+  if (order?.repair) {
+    parts.push(el("p", { class: "quiet assumption" }, `The order file had no carrier. We filled in ${order.carrier} because ${order.repair}.`));
+  }
+  if (detail.tracking_events.length) {
+    parts.push(el("h3", {}, "Tracking updates"), el("ul", { class: "times" }, ...detail.tracking_events.map((event) =>
+      el("li", {}, el("span", {}, event.status), el("span", {}, event.time_text)))));
+  }
+  if (detail.bills.length) {
+    parts.push(el("h3", {}, "Bills and claims"), el("ul", { class: "times" }, ...detail.bills.map((bill) =>
+      el("li", {},
+        el("span", {}, `${bill.record_id}, ${bill.record_type === "refund_claim" ? "refund claim" : bill.carrier}`),
+        el("span", {}, `${bill.amount_text}${bill.currency === "USD" ? "" : ` (${bill.original_amount_text})`}, ${bill.date_text}`)))));
+  }
+  parts.push(rawSection(detail.raw_records));
+  byId("panel").replaceChildren(...parts);
+}
+
+function assumption(detail) {
+  const types = new Set(detail.problems.map((problem) => problem.type));
+  const share = (value) => `${Math.round(Number(value) * 100)}%`;
+  const rules = state.everything;
+  if (types.has("sla_breach")) {
+    return `The ${share(rules.penalty_per_day[detail.order.tier])} daily penalty and its ${share(rules.penalty_cap)} cap are our ` +
+      "assumptions. Please check them against your contract.";
+  }
+  if (types.has("stalled_shipment")) {
+    return `Counting ${share(rules.stalled_share)} of the order value as at risk is our assumption.`;
+  }
+  return "";
+}
+
+function rawSection(records) {
+  const box = el("div", { class: "raw", id: "raw-records", hidden: true }, ...records.flatMap((record) => [
+    el("p", { class: "quiet" }, `${record.record_id}: ${record.source_file}, line ${record.line_number}`),
+    el("pre", {}, record.content)]));
+  const button = el("button", {
+    type: "button", class: "link", id: "raw-toggle", "aria-expanded": "false", "aria-controls": "raw-records",
+    onclick: () => {
+      box.hidden = !box.hidden;
+      button.setAttribute("aria-expanded", String(!box.hidden));
+      button.textContent = box.hidden ? "Show raw records" : "Hide raw records";
+    },
+  }, "Show raw records");
+  return el("div", { class: "assumption" }, button, box);
+}
+
+// ---- dialogs ------------------------------------------------------------------------------------------
+
+async function openEmail(id) {
+  try {
+    const email = await api(`/api/exceptions/${encodeURIComponent(id)}/dispute-email`);
+    byId("email-to").textContent = `To: ${email.to}`;
+    byId("email-subject").textContent = `Subject: ${email.subject}`;
+    byId("email-body").textContent = email.body;
+    byId("copy-result").textContent = "";
+    byId("email-dialog").showModal();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function copyEmail() {
+  const text = `${byId("email-subject").textContent}\n\n${byId("email-body").textContent}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    byId("copy-result").textContent = "Copied";
+  } catch {
+    // Some browsers block copying. Select the text so the person can press Ctrl+C.
+    const range = document.createRange();
+    range.selectNodeContents(byId("email-body"));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    byId("copy-result").textContent = "Your browser blocked copying. The text is selected, so press Ctrl+C.";
+  }
+}
+
+async function openQuarantine() {
+  try {
+    const records = await api("/api/quarantine");
+    byId("quarantine-list").replaceChildren(...(records.length ? records.map(quarantineRecord)
+      : [el("p", { class: "record" }, "Nothing is set aside.")]));
+    if (!byId("quarantine-dialog").open) byId("quarantine-dialog").showModal();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+function quarantineRecord(record) {
+  return el("article", { class: "record" },
+    el("h3", {}, `${record.source_file}, line ${record.line_number}${record.record_key ? ` (${record.record_key})` : ""}`),
+    el("p", {}, `Reason: ${record.reason}`),
+    el("pre", { tabindex: "0" }, record.content));
+}
+
+// ---- loading ---------------------------------------------------------------------------------------------
+
+function currentFilters() {
+  return Object.fromEntries([...new FormData(byId("filters"))].filter(([, value]) => value));
+}
+
+/** Load everything for the current filters. An older, slower answer is ignored. */
+async function refresh() {
+  const request = ++state.request;
+  const filters = currentFilters();
+  const query = new URLSearchParams(filters);
+  document.querySelector("main").setAttribute("aria-busy", "true");
+  try {
+    const [everything, summary, exceptions] = await Promise.all([
+      api("/api/summary"), api(`/api/summary?${query}`), api(`/api/exceptions?${query}`)]);
+    if (request !== state.request) return;
+    state.everything = everything;
+    byId("page-error").hidden = true;
+    byId("clear-filters").hidden = Object.keys(filters).length === 0;
+    drawSide(everything);
+    drawCarrierOptions(everything, filters.carrier);
+    drawTop(summary, filters);
+    drawCards(summary, filters);
+    drawBars(summary);
+    drawFooter(everything);
+    state.groups = groupByOrder(exceptions);
+    const keep = state.groups.find((group) => group.order_id === state.selected) || state.groups[0];
+    state.selected = keep ? keep.order_id : null;
+    drawRows();
+    if (keep) await select(keep);
+    else byId("panel").replaceChildren(el("p", { class: "quiet" }, "Nothing to show. Change or clear the filters."));
+  } catch (error) {
+    showError(error);
+    byId("list-note").textContent = "The problems could not be loaded.";
+  } finally {
+    if (request === state.request) document.querySelector("main").setAttribute("aria-busy", "false");
+  }
+}
+
+function drawCarrierOptions(summary, chosen) {
+  const select = byId("filters").elements.carrier;
+  select.replaceChildren(el("option", { value: "" }, "All carriers"),
+    ...Object.entries(summary.carrier_names).map(([code, name]) => el("option", { value: code }, name)));
+  select.value = chosen || "";
+}
+
+function drawFooter(summary) {
+  byId("footer").textContent = `Sample data for ${summary.period}, as of ${summary.as_of_text}. The companies are invented. ` +
+    "Penalty rates, the price tolerance and exchange rates are our assumptions, listed in the project README.";
+}
+
+byId("filters").addEventListener("change", () => { state.showAll = false; refresh(); });
+byId("clear-filters").addEventListener("click", () => { byId("filters").reset(); state.showAll = false; refresh(); });
+byId("show-all").addEventListener("click", () => { state.showAll = !state.showAll; drawRows(); });
+byId("open-quarantine").addEventListener("click", openQuarantine);
+byId("copy-email").addEventListener("click", copyEmail);
+for (const button of document.querySelectorAll("[data-close]")) {
+  button.addEventListener("click", () => button.closest("dialog").close());
+}
+refresh();

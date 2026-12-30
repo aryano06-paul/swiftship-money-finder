@@ -121,8 +121,9 @@ CREATE TABLE IF NOT EXISTS exceptions (
 def connect(path: Path | str) -> sqlite3.Connection:
     """Open the database and make sure every table exists."""
     # isolation_level=None means nothing is hidden: transactions start and end
-    # only where the code says so.
-    conn = sqlite3.connect(path, isolation_level=None, timeout=15)
+    # only where the code says so. The web server may move one request between threads,
+    # so the thread check is off; each request still has its own connection.
+    conn = sqlite3.connect(path, isolation_level=None, timeout=15, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     if conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'exceptions'").fetchone()[0] == 0:

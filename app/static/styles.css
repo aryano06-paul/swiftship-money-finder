@@ -1,0 +1,185 @@
+:root {
+  --background: #E9E2D4;
+  --side: #DFD7C6;
+  --set-aside: #EEE8DC;
+  --card: #F3EEE4;
+  --text: #1E2442;
+  --quiet: #595A66;
+  --line: #D8D0BF;
+  --side-line: #C9C0AD;
+  --border: #A79F8E;
+  --selected: #D5CEC2;
+  --bar: #9C9BA2;
+  --big: 80px;
+  --title: 28px;
+  --body: 16px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 301px minmax(0, 1fr);
+  background: var(--background);
+  color: var(--text);
+  font: 400 var(--body)/1.4 "Schibsted Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+h1, h2, h3, p, ol, dl, dd, pre { margin: 0; }
+h2 { font-size: var(--title); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+.small-title, h3 { font-size: var(--body); font-weight: 600; line-height: 1.4; letter-spacing: 0; }
+.quiet { color: var(--quiet); }
+
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+[tabindex="-1"]:focus-visible { outline: none; }
+
+.link { background: none; border: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+.link:hover { text-decoration-thickness: 2px; }
+.primary, .secondary {
+  min-height: 48px; padding: 0 22px; border-radius: 10px; font-weight: 600;
+  border: 1px solid var(--text); transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.primary { background: var(--text); color: var(--card); }
+.secondary { background: transparent; }
+.primary:hover, .secondary:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgb(30 36 66 / 0.18); }
+.primary:active, .secondary:active { transform: translateY(1px); box-shadow: none; }
+.primary:disabled, .secondary:disabled { opacity: 0.6; cursor: default; transform: none; box-shadow: none; }
+
+/* Left side */
+/* It stays in view while the list scrolls, so the set-aside box is always on screen. */
+.side { background: var(--side); }
+.side-inner { position: sticky; top: 0; min-height: min(100vh, 1060px); padding: 28px 32px; display: flex; flex-direction: column; }
+.brand { font-weight: 600; }
+.headline { font-size: var(--title); font-weight: 500; line-height: 36px; letter-spacing: -0.01em; margin: 39px 0 43px; }
+.fixes { list-style: none; padding: 0; margin-top: 12px; }
+.fixes li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0 15px; border-top: 1px solid var(--side-line); }
+.fixes strong { font-weight: 700; }
+.set-aside { background: var(--set-aside); border-radius: 12px; padding: 20px; margin-top: auto; }
+.set-aside .link { margin-top: 12px; }
+
+/* Top of the main side */
+main { padding: 28px 36px 28px; min-width: 0; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 32px; }
+.total { font-size: var(--big); font-weight: 600; line-height: 92px; letter-spacing: -0.04em; margin-left: -2px; animation: appear 600ms ease-out; }
+@keyframes appear { from { opacity: 0; } }
+.groups { white-space: nowrap; display: flex; gap: 40px; margin-top: 14px; }
+.groups dd { font-size: var(--title); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+.groups dt, .groups .quiet { color: var(--quiet); font-size: var(--body); font-weight: 400; letter-spacing: 0; line-height: 1.4; }
+.estimate { margin-top: 8px; }
+
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
+.card { background: var(--card); border-radius: 12px; padding: 18px 20px 17px; }
+.card h2 { font-size: var(--body); line-height: 1.4; letter-spacing: 0; }
+.card .value { font-size: var(--title); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+.card.biggest { background: var(--text); color: var(--card); }
+.card.biggest .quiet { color: inherit; }
+
+/* Problem list */
+.work { display: grid; grid-template-columns: minmax(0, 625fr) minmax(0, 410fr); gap: 32px; margin-top: 28px; align-items: start; }
+.problems, .right { min-width: 0; }
+.problems-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 19px; }
+.filters { display: flex; align-items: center; gap: 10px; flex: 1; }
+.filters label { flex: 135 1 0; min-width: 0; }
+.filters label:nth-child(2) { flex-grow: 146; }
+.filters label:nth-child(3) { flex-grow: 172; }
+#clear-filters { margin-top: 10px; }
+.hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+select { width: 100%; height: 44px; padding: 0 8px 0 12px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.table-box { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; }
+th { font-weight: 400; color: var(--quiet); text-align: left; }
+.list th, .list td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.list tbody tr:last-child td { border-bottom: 0; }
+.list .amount { text-align: right; white-space: nowrap; }
+.list td:first-child, .list td:nth-child(3) { white-space: nowrap; }
+.list tbody tr { position: relative; }
+.list tbody tr:hover { background: #E1D9C9; }
+.list tbody tr.selected { background: var(--selected); }
+.list tbody tr.selected td:first-child, .list tbody tr.selected .amount { font-weight: 700; }
+/* The button in the first cell covers the whole row, so mouse, touch and keyboard all use a real button. */
+.row-button { background: none; border: 0; padding: 0; font-weight: inherit; }
+.row-button::after { content: ""; position: absolute; inset: 0; }
+.row-button:focus-visible { outline: none; }
+.row-button:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
+.inset { margin-left: 12px; }
+#list-note { margin-top: 12px; }
+.by-carrier { margin-top: 26px; margin-right: 12px; }
+.bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 28px; margin-top: 10px; }
+.bar-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; white-space: nowrap; }
+.bar { height: 12px; border-radius: 4px; background: var(--bar); margin: 7px 0 6px; min-width: 2px; }
+.bar.most { background: var(--text); }
+
+/* Right panel */
+.panel { background: var(--card); border-radius: 12px; padding: 22px; scroll-margin-top: 12px; }
+.panel h3 { margin-top: 20px; }
+.compare { margin-top: 18px; }
+.compare-box { overflow-x: auto; }
+.compare th, .compare td { padding: 10px 6px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.compare tr:last-child th, .compare tr:last-child td { border-bottom: 1px solid var(--border); }
+.differs { display: inline-block; background: var(--text); color: var(--card); font-weight: 600; border-radius: 5px; padding: 1px 7px; margin-left: -7px; }
+.problem { padding-top: 14px; }
+.steps { list-style: none; padding: 0; margin-top: 4px; }
+.sum { display: flex; justify-content: space-between; gap: 16px; }
+.problem .sum { font-weight: 600; }
+.at-risk { font-weight: 700; margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.panel .primary { width: 100%; }
+.panel .primary + .primary { margin-top: 10px; }
+.assumption { margin-top: 12px; }
+.times { list-style: none; padding: 0; margin-top: 6px; }
+.times li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.times li span:last-child { text-align: right; color: var(--quiet); }
+.raw { margin-top: 8px; }
+pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.raw pre, .record pre { background: var(--set-aside); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 4px 0 12px; }
+footer { margin-top: 36px; max-width: 75ch; }
+.notice { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; }
+
+/* Dialogs */
+dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; border: 0; border-radius: 12px; padding: 28px; background: var(--card); color: var(--text); }
+dialog.wide { width: min(860px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(30 36 66 / 0.45); }
+dialog > p { margin-top: 8px; }
+.letter { background: var(--set-aside); border: 1px solid var(--line); border-radius: 8px; padding: 18px; margin-top: 14px; }
+.dialog-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
+.record { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+
+@media (max-width: 1240px) {
+  .top { align-items: flex-start; flex-direction: column; gap: 0; }
+  .work { grid-template-columns: minmax(0, 1fr); }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  :root { --big: 56px; }
+  body { display: block; }
+  .side-inner { position: static; min-height: 0; padding: 24px 20px; }
+  .headline { margin: 20px 0 28px; }
+  .set-aside { margin-top: 24px; }
+  main { padding: 24px 20px; }
+  .total { line-height: 1.2; }
+  .groups { gap: 16px 28px; flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .filters { flex-basis: 100%; flex-wrap: wrap; }
+  .filters label, .filters label:nth-child(n) { flex: 1 0 100%; }
+  dialog { padding: 20px; }
+  /* Each row becomes a small card, so the amount is visible without scrolling sideways. */
+  .list thead { display: none; }
+  .list, .list tbody { display: block; }
+  .list tr { display: grid; grid-template-columns: 1fr auto; padding: 11px 12px; border-bottom: 1px solid var(--line); }
+  .list td { padding: 0; border: 0; }
+  .list td:nth-child(1) { order: 1; }
+  .list td:nth-child(5) { order: 2; }
+  .list td:nth-child(4) { order: 3; }
+  .list td:nth-child(3) { order: 4; text-align: right; }
+  .list td:nth-child(2) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .primary:hover, .secondary:hover, .primary:active, .secondary:active { transform: none; }
+}
