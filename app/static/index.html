@@ -27,20 +27,26 @@
 
     <!-- Page 1: where is the money going? -->
     <section id="overview" class="page" aria-labelledby="headline">
-      <h1 id="headline" tabindex="-1">Reading the records</h1>
       <div class="main-pair">
-        <div class="panel">
-          <p class="total" id="total">&nbsp;</p>
-          <p class="quiet" id="total-label">at risk (sample data)</p>
-          <div class="split" id="split" aria-hidden="true"></div>
-          <dl class="groups" id="groups"></dl>
+        <div class="panel hero">
+          <h1 id="headline" tabindex="-1">Reading the records</h1>
+          <div>
+            <p class="total" id="total">&nbsp;</p>
+            <p id="total-label">at risk (sample data)</p>
+          </div>
         </div>
         <section class="panel first-steps" aria-labelledby="first-steps-title">
           <h2 id="first-steps-title">Do these first</h2>
           <ol class="fixes" id="fixes"></ol>
         </section>
       </div>
-      <div class="tiles" id="tiles"></div>
+      <div class="main-pair">
+        <section class="panel" aria-labelledby="groups-title">
+          <h2 id="groups-title">Where that money stands</h2>
+          <ul class="groups" id="groups"></ul>
+        </section>
+        <div class="panel tiles" id="tiles"></div>
+      </div>
 
       <div class="folds">
       <details class="more">

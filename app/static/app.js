@@ -86,13 +86,12 @@ function drawOverview(summary) {
   byId("headline").textContent = headlineText(summary);
   byId("total").textContent = money(summary.total_cents);
   byId("total-label").textContent = `at risk in ${summary.period}. Sample data, assumed penalty rates.`;
-  byId("split").replaceChildren(...GROUPS.map(([key]) => {
-    const part = el("div", { class: key });
-    part.style.flexGrow = summary.by_group[key].amount_cents;
-    return part;
+  byId("groups").replaceChildren(...GROUPS.map(([key, title, note]) => {
+    const cents = summary.by_group[key].amount_cents;
+    const fill = el("div", { class: "fill" }, money(cents));
+    fill.style.height = `${(cents / Math.max(1, summary.total_cents)) * 100}%`;
+    return el("li", { class: key }, el("div", { class: "column" }, fill), el("strong", {}, title), el("span", { class: "quiet" }, note));
   }));
-  byId("groups").replaceChildren(...GROUPS.map(([key, title, note]) => el("div", { class: key },
-    el("dt", {}, title), el("dd", {}, money(summary.by_group[key].amount_cents)), el("dd", {}, note))));
   byId("fixes").replaceChildren(...summary.top_fixes.map((fix) =>
     el("li", {}, el("strong", {}, fix.action), el("span", {}, `Worth up to ${money(fix.amount_cents)}`))));
   const tile = (href, title, value, note) =>
@@ -284,7 +283,7 @@ function whatToDo(detail) {
     el("h2", {}, "What to do"),
     el("p", { class: "quiet" }, "Nothing is sent from this page."),
     disputes.length ? el("div", { class: "buttons" }, ...disputes.map((problem) =>
-      el("button", { type: "button", class: "primary", "data-dispute": problem.id, onclick: () => openEmail(problem.id) },
+      el("button", { type: "button", class: "primary money", "data-dispute": problem.id, onclick: () => openEmail(problem.id) },
         `Dispute ${money(problem.amount_cents)} overcharge${disputes.length > 1 ? ` on ${recordOf(problem)}` : ""}`))) : null,
     ...detail.problems.map((problem) => el("div", { class: "decision", "data-problem": problem.id },
       el("p", {}, `${problem.problem}: `, el("strong", {}, problem.status)),
