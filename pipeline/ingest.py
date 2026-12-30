@@ -127,15 +127,41 @@ def read_csv_line(line: str) -> list[str]:
         raise RecordError("whole line", "the line has a broken quote, so its columns cannot be told apart") from None
 
 
+def known_names(names: list[str], feed: Feed) -> tuple[list[str], list[str]]:
+    """Replace agreed alternative column names. Returns the new names and a note for each change."""
+    result, notes = [], []
+    for name in (raw.strip() for raw in names):
+        wanted = config.COLUMN_ALIASES.get(name)
+        if wanted in feed.columns and wanted not in names:
+            notes.append(f'column "{name}" was read as "{wanted}"')
+            name = wanted
+        elif name not in feed.columns:
+            notes.append(f'column "{name}" is not one we know')
+        result.append(name)
+    return result, notes
+
+
+def header_notes(feed: Feed, header: str | None) -> list[str]:
+    """What the load log should say about this file's column names."""
+    if not header:
+        return []
+    try:
+        return known_names(read_csv_line(header), feed)[1]
+    except RecordError as error:
+        return [error.reason]
+
+
 def parse_line(feed: Feed, header: str | None, line: str) -> dict:
     """Split one line into named fields."""
     if "\ufffd" in line or "\x00" in line:
         raise RecordError("whole line", "the line contains characters that are not valid UTF-8 text")
     if is_csv(feed):
-        names = read_csv_line(header or "")
+        names, _ = known_names(read_csv_line(header or ""), feed)
         missing = [name for name in feed.columns if name not in names]
         if missing:
-            raise RecordError(missing[0], f"the file has no {missing[0]} column")
+            unknown = [f'"{name}"' for name in names if name not in feed.columns]
+            hint = f". It has a column we do not know: {', '.join(unknown)}" if unknown else ""
+            raise RecordError(missing[0], f'the file has no "{missing[0]}" column{hint}')
         values = read_csv_line(line)
         if len(values) != len(names):
             raise RecordError("whole line", f"the line has {len(values)} columns but the file has {len(names)}")
@@ -146,7 +172,8 @@ def parse_line(feed: Feed, header: str | None, line: str) -> dict:
         raise RecordError("whole line", "the line is not valid JSON") from None
     if not isinstance(row, dict):
         raise RecordError("whole line", "the line is valid JSON but not a record with named fields")
-    return row
+    names, _ = known_names(list(row), feed)
+    return dict(zip(names, row.values()))
 
 
 def split_file(feed: Feed, text: str) -> tuple[str | None, Iterator[tuple[int, str]]]:
@@ -227,6 +254,7 @@ def load_text(conn: sqlite3.Connection, kind: str, text: str, source: str | None
     feed = FEEDS[kind]
     result = LoadResult(source or feed.file_name)
     header, lines = split_file(feed, text)
+    result.notes = header_notes(feed, header)
     with transaction(conn):
         for number, line in lines:
             raw_id = save_raw(conn, result.source_file, number, header, line)

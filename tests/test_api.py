@@ -114,3 +114,17 @@ def test_large_or_strange_bodies_are_refused(site):
     assert site.post(url, content=iter([b"{}"])).status_code == 411
     assert site.post(url, json={"content": "a", "extra": 1}).status_code == 422
     assert site.post("/api/quarantine/999/replay", json={"content": "a"}).status_code == 404
+
+
+# ---- stretch 2: the dirty feed over the API ----------------------------------------------
+
+def test_dirty_feed_and_reset_over_the_api(site):
+    original = site.get("/api/summary").json()
+    for number in (1, 2, 3):
+        answer = site.post("/api/demo/batches", json={}).json()
+        assert answer["batch"] == number
+        assert site.get("/api/summary").json()["total_cents"] == answer["total_after_cents"]
+    assert site.post("/api/demo/batches", json={}).status_code == 429
+    assert site.post("/api/demo/batches", json={"file": "mine"}).status_code == 422
+    assert site.post("/api/demo/reset", json={}).status_code == 200
+    assert site.get("/api/summary").json() == original

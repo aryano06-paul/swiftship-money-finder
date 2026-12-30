@@ -1,0 +1,4 @@
+record_id,record_type,order_id,carrier_code,amount,currency,record_date
+INV-4021,carrier_charge,ORD-2021,METRO_CARGO,€210.00,EUR,2026-12-25
+INV-4022,carrier_charge,ORD-2021,METRO_CARGO,€210.00,EUR,2026-12-27
+INV-4023,carrier_charge,ORD-2022,NORTHLINE,"1.100,00",EUR,2026-12-28

@@ -26,6 +26,7 @@ from pipeline.diagnose import dispute_email
 from pipeline.normalize import day_text, time_text
 from pipeline.reconcile import carrier_name
 from pipeline.replay import DemoError, replay_record
+from pipeline.simulate import demo_state, push_next_batch, reset_demo
 from pipeline.run import build
 from pipeline.summary import exception_filter, summarize
 
@@ -140,7 +141,7 @@ def health(conn: Database) -> dict:
 def summary(conn: Database, carrier: Carrier = None, tier: Tier | None = None, type: Kind | None = None) -> dict:
     result = summarize(conn, carrier, tier, type)
     codes = {*result["by_carrier"], *result["late"]["by_carrier"]}
-    return {**result, "period": config.PERIOD_LABEL, "as_of_text": time_text(config.AS_OF),
+    return {**result, "demo": demo_state(conn), "period": config.PERIOD_LABEL, "as_of_text": time_text(config.AS_OF),
             "as_of_day": day_text(config.AS_OF.date()), "stalled_hours": config.STALLED_HOURS,
             "stalled_share": str(config.STALLED_SHARE), "penalty_cap": str(config.PENALTY_CAP),
             "penalty_per_day": {name: str(rate) for name, rate in config.PENALTY_PER_DAY.items()},
@@ -186,10 +187,28 @@ class Replay(BaseModel):
     header: str | None = Field(default=None, max_length=config.MAX_RECORD_LENGTH)
 
 
+class Empty(BaseModel):
+    """These requests carry no data. Requiring {} keeps out stray form posts."""
+    model_config = ConfigDict(extra="forbid")
+
+
 @app.post("/api/quarantine/{quarantine_id}/replay")
 def replay(conn: Database, quarantine_id: Annotated[int, PathParam(ge=1, le=10**9)], edited: Replay) -> dict:
     with one_change_at_a_time, readable_errors():
         return replay_record(conn, quarantine_id, edited.content, edited.header)
+
+
+@app.post("/api/demo/batches")
+def simulate_dirty_feed(conn: Database, _: Empty) -> dict:
+    with one_change_at_a_time, readable_errors():
+        return push_next_batch(conn)
+
+
+@app.post("/api/demo/reset")
+def reset(conn: Database, _: Empty) -> dict:
+    with one_change_at_a_time:
+        reset_demo(conn)
+    return {"demo": demo_state(conn)}
 
 
 # ---- the page ---------------------------------------------------------------------------------

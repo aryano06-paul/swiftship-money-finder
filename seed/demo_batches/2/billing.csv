@@ -1,0 +1,3 @@
+record_id,record_type,order_id,carrier_code,amount,currency,record_date
+INV-4011,carrier_charge,ORD-1037,METRO_CARGO,$121.00,USD,2026-12-30
+INV-4012,refund_claim,ORD-1003,NORTHLINE,-40.00,USD,2026-12-30

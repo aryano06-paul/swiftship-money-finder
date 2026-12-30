@@ -1,0 +1,5 @@
+order_id,customer_name,tier,carrier_code,service_level,order_value,currency,delivery_promise,status
+ORD-2001,Halden Optics,Enterprise,NORTHLINE,ground,"$2,400.00",USD,24/12/2026,Complete
+ORD-2002,Dovetail Toys,Standard,QUICKHAUL,express,"₹45,000.00",INR,28 Dec 2026,Complete
+ORD-2002,Dovetail Toys,Standard,QUICKHAUL,express,"₹45,000.00",INR,28 Dec 2026,Complete
+ORD-2003,Wrenfield Garden,Standard,METRO_CARGO,ground,640,USD,2026-12-32,Shipped

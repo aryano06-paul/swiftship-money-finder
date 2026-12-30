@@ -117,6 +117,10 @@ th { font-weight: 400; color: var(--quiet); text-align: left; }
 /* Right panel */
 .panel { background: var(--card); border-radius: 12px; padding: 22px; scroll-margin-top: 12px; }
 .panel h3 { margin-top: 20px; }
+.demo { margin-top: 20px; }
+.demo .result { margin-top: 14px; }
+.demo .compare { margin-top: 6px; }
+.changed { margin: 16px 0 0; }
 .compare { margin-top: 18px; }
 .compare-box { overflow-x: auto; }
 .compare th, .compare td { padding: 10px 6px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }

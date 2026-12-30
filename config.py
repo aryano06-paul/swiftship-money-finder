@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SEED_DIR = ROOT / "seed"
+DEMO_DIR = SEED_DIR / "demo_batches"   # one numbered folder per "Simulate dirty feed" press
 OUTPUT_DIR = ROOT / "outputs"
 DEFAULT_DB = ROOT / "swiftship.db"
 
@@ -46,6 +47,15 @@ MAX_DAYS_FROM_AS_OF = 365
 # Days the drafted emails allow: a carrier to reply, us to update a customer.
 CARRIER_REPLY_DAYS = 7
 CUSTOMER_UPDATE_DAYS = 1
+
+# Column names we have agreed mean the same thing. Any other name is not guessed:
+# the whole batch is set aside until a person decides.
+COLUMN_ALIASES = {
+    "delivery_promise": "promised_date",
+    "promise_date": "promised_date",
+    "carrier": "carrier_code",
+    "customer": "customer_name",
+}
 
 # The live page is a public demo, so everything a visitor can add has a limit.
 MAX_RECORD_LENGTH = 2000

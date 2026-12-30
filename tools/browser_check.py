@@ -247,6 +247,31 @@ def check_replay(browser: Browser, address: str, conn: sqlite3.Connection) -> No
     page.close()
 
 
+def check_dirty_feed(browser: Browser, address: str, conn: sqlite3.Connection, original_total: int) -> None:
+    """Push every batch, then reset."""
+    page = browser.new_page(viewport={"width": 1440, "height": 1060})
+    problems = watch_for_errors(page)
+    page.goto(address)
+    wait_until_ready(page)
+    for number in (1, 2, 3):
+        page.click("#simulate")
+        expect(page.locator("#demo-result")).to_contain_text(f"Batch {number} of 3")
+        check(page.inner_text("#total") == money(summarize(conn)["total_cents"]), f"the total after batch {number}")
+        if number == 1:
+            check('"delivery_promise" was read as "promised_date"' in page.inner_text("#demo-result"), "the renamed column is explained")
+            page.locator("#demo").screenshot(path=SHOTS / "laptop_dirty_feed.png")
+    check(page.locator("#simulate").is_disabled(), "no fourth batch")
+    check("demo data has changed" in page.inner_text("#changed"), "the page says the data has changed")
+    page.screenshot(path=SHOTS / "laptop_changed.png")
+    page.click("#open-reset")
+    page.click("#confirm-reset")
+    expect(page.locator("#demo-result")).to_contain_text("original sample data is back")
+    check(page.inner_text("#total") == money(original_total), "reset restores the total")
+    check(page.locator("#changed").is_hidden(), "the change notice is gone")
+    check(problems == [], f"browser console errors: {problems}")
+    page.close()
+
+
 def check_failure_states(browser: Browser, address: str) -> None:
     """A broken connection must give a message, not a blank page."""
     page = browser.new_page()
@@ -269,8 +294,11 @@ def main() -> int:
                 for name in SIZES:
                     check_size(browser, address, conn, name)
                     print(f"OK    {name}, {SIZES[name][0]}px wide")
+                original_total = summarize(conn)["total_cents"]
                 check_replay(browser, address, conn)
                 print("OK    fix and replay")
+                check_dirty_feed(browser, address, conn, original_total)
+                print("OK    dirty feed and reset")
                 check_failure_states(browser, address)
                 print("OK    error state")
                 browser.close()

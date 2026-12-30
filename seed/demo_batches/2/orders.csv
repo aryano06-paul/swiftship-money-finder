@@ -1,0 +1,3 @@
+order_id,customer_name,tier,carrier_code,service_level,order_value,currency,eta_window,status
+ORD-2011,Tessaly Labs,Enterprise,QUICKHAUL,ground,"1,850.00",USD,2026-12-27,Shipped
+ORD-2012,Bramblewick Books,Standard,NORTHLINE,ground,310.00,USD,2026-12-31,Shipped

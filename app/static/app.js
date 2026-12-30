@@ -387,6 +387,61 @@ function fixForm(record) {
   return el("div", {}, open, form, result);
 }
 
+// ---- the shared demo ----------------------------------------------------------------------------------------
+
+function drawDemo(demo) {
+  const parts = [
+    demo.batches && count(demo.batches, "simulated batch", "simulated batches"),
+    demo.fixes && count(demo.fixes, "fixed record", "fixed records"),
+  ].filter(Boolean);
+  byId("changed").hidden = parts.length === 0;
+  byId("changed").textContent = `The demo data has changed: ${parts.join(" and ")}. ` +
+    "The written diagnosis and the two emails in the project still describe the original sample data.";
+  const left = demo.max_batches - demo.batches;
+  byId("simulate").disabled = left === 0;
+  byId("simulate").textContent = left === 0 ? "All batches are loaded" : "Simulate dirty feed";
+}
+
+function batchReport(answer) {
+  const files = answer.files.map((file) => el("tr", {}, el("td", {}, file.file),
+    el("td", {}, String(file.loaded)), el("td", {}, String(file.skipped)), el("td", {}, String(file.quarantined))));
+  const notes = answer.files.flatMap((file) => file.notes.map((note) => `${file.file}: ${note}`));
+  return [
+    el("p", { class: "result" }, `Batch ${answer.batch} of ${answer.max_batches}. Total at risk was ` +
+      `${money(answer.total_before_cents)} and is now ${money(answer.total_after_cents)}.`),
+    el("div", { class: "compare-box" }, el("table", { class: "compare" },
+      el("thead", {}, el("tr", {}, ...["File", "Loaded", "Skipped", "Set aside"].map((name) => el("th", { scope: "col" }, name)))),
+      el("tbody", {}, ...files))),
+    ...notes.map((note) => el("p", { class: "quiet" }, note)),
+    ...answer.set_aside.map((row) => el("p", { class: "quiet" }, `Set aside ${row.record_key || "a record"}: ${row.reason}`)),
+  ];
+}
+
+async function simulate() {
+  byId("simulate").disabled = true;
+  try {
+    const answer = await post("/api/demo/batches", {});
+    await refresh();
+    byId("demo-result").replaceChildren(...batchReport(answer));
+  } catch (error) {
+    byId("demo-result").replaceChildren(el("p", { class: "result" }, error.message));
+    await refresh();
+  }
+}
+
+async function resetDemo() {
+  try {
+    await post("/api/demo/reset", {});
+    byId("reset-dialog").close();
+    state.selected = null;
+    await refresh();
+    byId("demo-result").replaceChildren(el("p", { class: "result" }, "The original sample data is back."));
+  } catch (error) {
+    byId("reset-dialog").close();
+    showError(error);
+  }
+}
+
 // ---- loading ---------------------------------------------------------------------------------------------
 
 function currentFilters() {
@@ -412,6 +467,7 @@ async function refresh() {
     drawCards(summary, filters);
     drawBars(summary);
     drawFooter(everything);
+    drawDemo(everything.demo);
     state.groups = groupByOrder(exceptions);
     const keep = state.groups.find((group) => group.order_id === state.selected) || state.groups[0];
     state.selected = keep ? keep.order_id : null;
@@ -442,6 +498,9 @@ byId("filters").addEventListener("change", () => { state.showAll = false; refres
 byId("clear-filters").addEventListener("click", () => { byId("filters").reset(); state.showAll = false; refresh(); });
 byId("show-all").addEventListener("click", () => { state.showAll = !state.showAll; drawRows(); });
 byId("open-quarantine").addEventListener("click", openQuarantine);
+byId("simulate").addEventListener("click", simulate);
+byId("open-reset").addEventListener("click", () => byId("reset-dialog").showModal());
+byId("confirm-reset").addEventListener("click", resetDemo);
 byId("copy-email").addEventListener("click", copyEmail);
 for (const button of document.querySelectorAll("[data-close]")) {
   button.addEventListener("click", () => button.closest("dialog").close());

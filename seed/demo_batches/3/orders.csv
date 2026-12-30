@@ -1,0 +1,4 @@
+order_id,customer_name,tier,carrier_code,service_level,order_value,currency,promised_date,status
+ORD-2021,Pellworth Auto,Enterprise,,express,"€3,000.00",EUR,2026-12-26,Complete
+ORD-2022,Kitepaper Studio,Standard,NORTHLINE,ground,275.00,USD,2026-12-29,Cancelled
+ORD-2023,Osprey Lane Candles,Standard,QUICKHAUL,ground,420.00,USD

@@ -37,6 +37,7 @@
       <dl class="groups" id="groups"></dl>
     </header>
     <p class="estimate" id="estimate">&nbsp;</p>
+    <p class="notice changed" id="changed" hidden></p>
 
     <section class="cards" id="cards" aria-label="Problems by type"></section>
 
@@ -82,6 +83,16 @@
         <section class="panel" id="panel" aria-live="polite" tabindex="-1" aria-label="Selected order">
           <p class="quiet">Loading the first problem</p>
         </section>
+        <section class="panel demo" id="demo" aria-labelledby="demo-title">
+          <h2 id="demo-title" class="small-title">Try it with messy new data</h2>
+          <p class="quiet">Push a small batch of bad records through the same intake code. This is a shared demo: everyone
+            with the link sees the same data and can change it.</p>
+          <div class="dialog-buttons">
+            <button type="button" class="secondary" id="simulate">Simulate dirty feed</button>
+            <button type="button" class="link" id="open-reset">Reset demo data</button>
+          </div>
+          <div id="demo-result" role="status"></div>
+        </section>
       </div>
     </div>
     <footer class="quiet" id="footer"></footer>
@@ -107,6 +118,15 @@
     <p id="quarantine-result" class="result" role="status"></p>
     <div id="quarantine-list"></div>
     <div class="dialog-buttons"><button type="button" class="secondary" data-close>Close</button></div>
+  </dialog>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-title">
+    <h2 id="reset-title" tabindex="-1" autofocus>Reset the demo data?</h2>
+    <p>This removes every simulated batch and every fix, for everyone using this page. The original sample data comes back.</p>
+    <div class="dialog-buttons">
+      <button type="button" class="primary" id="confirm-reset">Reset</button>
+      <button type="button" class="secondary" data-close>Keep the data</button>
+    </div>
   </dialog>
 
   <script src="/static/app.js" defer></script>

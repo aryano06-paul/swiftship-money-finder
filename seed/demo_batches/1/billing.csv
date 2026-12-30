@@ -1,0 +1,4 @@
+record_id,record_type,order_id,carrier_code,amount,currency,record_date
+INV-4001,carrier_charge,ORD-2001,NORTHLINE,$110.00,USD,2026-12-23
+INV-4002,carrier_charge,ORD-2002,QUICKHAUL,$285.00,USD,27/12/2026
+INV-4003,carrier_charge,ORD-2003,METRO_CARGO,twelve,USD,2026-12-28
