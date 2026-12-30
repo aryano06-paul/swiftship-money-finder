@@ -276,7 +276,7 @@ def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Fa
         if found not in allowed.dates and not is_plan:
             problems.append(f"the date {match.group(0)} does not match the database{about}")
     for clock in CLOCK.findall(line):
-        if clock not in allowed.clocks:
+        if clock not in allowed.clocks and not (plan_dates_allowed and not owners):
             problems.append(f"the time {clock} does not match the database{about}")
     if found := PLACEHOLDER.search(line):
         problems.append(f"leftover placeholder: {found.group(0)}")
@@ -311,7 +311,7 @@ def main() -> int:
             print(f"FAIL  {file.name}: the file is missing")
             failed = True
             continue
-        # The handover is a plan, so it may name future dates that no record contains.
+        # The handover is a plan, so it may name future dates and working hours that no record contains.
         problems = check_text(conn, file.read_text(encoding="utf-8"), plan_dates_allowed=file.name == HANDOVER)
         print(f"{'FAIL' if problems else 'OK  '}  {file.name}")
         for problem in problems:

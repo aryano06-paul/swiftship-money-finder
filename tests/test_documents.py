@@ -65,7 +65,7 @@ def test_a_changed_fact_is_caught(built, name, old, new, complaint):
 
 
 def test_handover_style_text(built):
-    good = "We traced $6,644.70, or $6,645, of the $18,000 you estimated.\nWe review this on 15 January 2027.\n"
+    good = "We traced $6,644.70, or $6,645, of the $18,000 you estimated.\nWe review this on 15 January 2027 at 09:00.\n"
     assert check_text(built, good, plan_dates_allowed=True) == []
     assert check_text(built, good) != []
     assert check_text(built, "We save $9,999.\n", plan_dates_allowed=True) != []
