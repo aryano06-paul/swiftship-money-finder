@@ -4,7 +4,9 @@ SwiftShip Logistics (a fictional company) keeps its orders, carrier tracking and
 This project loads all three safely, finds every mismatch, puts a dollar figure on each one and explains it in plain English.
 A simple dashboard shows the VP of Operations where the money goes and what to do first.
 
-Live link: add after deployment
+Live link: https://swiftship-money-finder.onrender.com
+
+The free host sleeps when nobody uses it, so the first visit can take about a minute.
 
 All data is invented sample data for December 2026.
 
