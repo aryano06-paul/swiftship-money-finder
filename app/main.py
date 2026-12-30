@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 import config
 from app.views import list_item, order_detail, quarantine_list
 from pipeline import db
-from pipeline.audit import record_action
+from pipeline.audit import current_status, record_action
 from pipeline.diagnose import dispute_email
 from pipeline.normalize import day_text, time_text
 from pipeline.reconcile import carrier_name
@@ -153,7 +153,7 @@ def summary(conn: Database, carrier: Carrier = None, tier: Tier | None = None, t
 def exceptions(conn: Database, carrier: Carrier = None, tier: Tier | None = None, type: Kind | None = None) -> list[dict]:
     where, values = exception_filter(carrier, tier, type)
     rows = conn.execute(f"SELECT * FROM exceptions WHERE {where} ORDER BY amount_cents DESC, id", values)
-    return [list_item(row) for row in rows]
+    return [{**list_item(row), "status": current_status(conn, row["id"])} for row in rows.fetchall()]
 
 
 def find_exception(conn: sqlite3.Connection, exception_id: str) -> sqlite3.Row:
@@ -178,7 +178,7 @@ def exception_dispute_email(conn: Database, exception_id: ExceptionId) -> dict:
 
 class Action(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["approve_dispute", "mark_resolved", "escalate"]
+    action: Literal["approve_dispute", "mark_resolved", "escalate", "reopen"]
     note: str = Field(default="", max_length=config.MAX_NOTE_LENGTH)
 
 

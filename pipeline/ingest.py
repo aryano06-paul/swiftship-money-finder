@@ -7,6 +7,7 @@ or set it aside in quarantine with the reason.
 import csv
 import hashlib
 import json
+import re
 import sqlite3
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -261,9 +262,13 @@ def visible_key(feed: Feed, header: str | None, line: str) -> str | None:
             value = dict(zip(names, read_csv_line(line))).get(feed.key)
         else:
             value = parse_line(feed, header, line).get(feed.key)
-        visible = "".join(char for char in str(value or "") if char.isprintable())
+    except RecordError:   # too damaged to split, so look for the ID in the text itself
+        found = re.search(rf'"{feed.key}"\s*:\s*"([^"]+)"', line)
+        value = found.group(1) if found else None
+    visible = "".join(char for char in str(value or "") if char.isprintable())
+    try:
         return parse_id(feed.key, visible)
-    except Exception:   # this is only a label, so any problem simply means "no label"
+    except RecordError:   # this is only a label, so any problem simply means "no label"
         return None
 
 
@@ -272,7 +277,7 @@ def set_aside(conn: sqlite3.Connection, source: str, number: int, line: str, key
     """Add to quarantine. If this exact record is already there, count it as skipped."""
     added = conn.execute(
         "INSERT INTO quarantine (source_file, line_number, content, content_hash, record_key, field, reason, "
-        "quarantined_at, raw_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source_file, content_hash) DO NOTHING",
+        "quarantined_at, raw_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source_file, content_hash, reason) DO NOTHING",
         (source, number, line, sha256(line), key, error.field, error.reason, now_text(), raw_id)).rowcount
     return "quarantined" if added else "skipped"
 

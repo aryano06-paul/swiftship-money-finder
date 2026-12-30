@@ -133,7 +133,7 @@ th { font-weight: 400; color: var(--quiet); text-align: left; }
 .changed { margin: 16px 0 0; }
 .compare { margin-top: 18px; }
 .compare-box { overflow-x: auto; }
-.compare th, .compare td { padding: 10px 6px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.compare th, .compare td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .compare tr:last-child th, .compare tr:last-child td { border-bottom: 1px solid var(--border); }
 .differs { display: inline-block; background: var(--text); color: var(--card); font-weight: 600; border-radius: 5px; padding: 1px 7px; margin-left: -7px; }
 .problem { padding-top: 14px; }

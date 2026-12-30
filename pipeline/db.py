@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS quarantine (
     raw_id         INTEGER NOT NULL REFERENCES raw_records(id),
     status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
     resolution     TEXT NOT NULL DEFAULT '',   -- how it was resolved
-    UNIQUE (source_file, content_hash)
+    UNIQUE (source_file, content_hash, reason)   -- the same line may fail for a different reason later
 );
 -- Every attempt to fix a quarantined record. The original stays in quarantine and raw_records.
 CREATE TABLE IF NOT EXISTS replays (
@@ -156,7 +156,13 @@ def connect(path: Path | str) -> sqlite3.Connection:
 
 @contextmanager
 def transaction(conn: sqlite3.Connection) -> Iterator[None]:
-    """All or nothing: if anything inside fails, no change is kept."""
+    """All or nothing: if anything inside fails, no change is kept.
+
+    Inside another transaction this simply joins it, so the outer one decides.
+    """
+    if conn.in_transaction:
+        yield
+        return
     conn.execute("BEGIN IMMEDIATE")
     try:
         yield

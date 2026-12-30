@@ -39,13 +39,14 @@ def push_next_batch(conn: sqlite3.Connection) -> dict:
     before = total_cents(conn)
     last_quarantined = conn.execute("SELECT COALESCE(MAX(id), 0) FROM quarantine").fetchone()[0]
     files = []
-    for kind in DEMO_FEEDS:
-        name = FEEDS[kind].file_name
-        text = (config.DEMO_DIR / str(number) / name).read_text(encoding="utf-8")
-        result = load_text(conn, kind, text, source=f"demo batch {number}: {name}")
-        files.append({"file": name, "read": result.read, "loaded": result.loaded, "skipped": result.skipped,
-                      "quarantined": result.quarantined, "notes": result.notes})
-    refresh(conn)
+    with db.transaction(conn):   # the whole batch or nothing, so a failure cannot leave half a batch behind
+        for kind in DEMO_FEEDS:
+            name = FEEDS[kind].file_name
+            text = (config.DEMO_DIR / str(number) / name).read_text(encoding="utf-8")
+            result = load_text(conn, kind, text, source=f"demo batch {number}: {name}")
+            files.append({"file": name, "read": result.read, "loaded": result.loaded, "skipped": result.skipped,
+                          "quarantined": result.quarantined, "notes": result.notes})
+        refresh(conn)
     set_aside = conn.execute("SELECT record_key, reason FROM quarantine WHERE id > ? ORDER BY id", (last_quarantined,))
     return {"batch": number, "max_batches": limit, "files": files, "set_aside": [dict(row) for row in set_aside],
             "total_before_cents": before, "total_after_cents": total_cents(conn)}

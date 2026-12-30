@@ -181,3 +181,80 @@ def test_resending_a_corrected_file_clears_its_quarantine(empty):
         assert [tuple(r) for r in empty.execute("SELECT status FROM quarantine")] == [("resolved",)]
     raw = empty.execute("SELECT r.header FROM orders o JOIN raw_records r ON r.id = o.raw_id").fetchone()[0]
     assert raw == ORDER_COLUMNS
+
+
+# ---- second review round -------------------------------------------------------------
+
+def test_the_money_is_owed_by_the_carrier_that_sent_the_bill(empty):
+    load(empty, [order()], [event()], [bill("INV-1", carrier="QUICKHAUL", day="2026-12-06"), bill("INV-2")])
+    refresh(empty)
+    assert [tuple(r) for r in empty.execute("SELECT id, carrier_code FROM exceptions")] == [("OVR-INV-1", "QUICKHAUL")]
+
+
+def test_two_carriers_on_an_order_without_a_carrier_go_to_review(empty):
+    load(empty, [order(carrier="")], [event()], [bill("INV-1", day="2026-12-06"), bill("INV-2", carrier="QUICKHAUL")])
+    refresh(empty)
+    assert {tuple(r) for r in empty.execute("SELECT id, amount_cents FROM exceptions")} == {("ORP-INV-1", 0), ("ORP-INV-2", 0)}
+
+
+def test_complete_without_any_tracking_is_a_conflict(empty):
+    load(empty, [order(promised="2026-12-31")])
+    refresh(empty)
+    assert empty.execute("SELECT problem FROM exceptions").fetchone()[0] == "Complete, but no tracking"
+
+
+def test_the_same_line_can_fail_again_for_a_new_reason(empty):
+    header = ",".join(ingest.FEEDS["billing"].columns)
+    ingest.load_text(empty, "billing", header.replace("amount", "amt") + "\n" + bill(amount="150"))
+    ingest.load_text(empty, "billing", header + "\n" + bill(amount="100"))
+    result = ingest.load_text(empty, "billing", header + "\n" + bill(amount="150"))
+    assert result.quarantined == 1
+    assert "conflicting duplicate" in empty.execute("SELECT reason FROM quarantine WHERE status = 'open'").fetchone()[0]
+
+
+def test_a_damaged_line_still_shows_its_id_and_cannot_be_closed_with_another(empty):
+    build(empty)
+    row = empty.execute("SELECT * FROM quarantine WHERE record_key = 'EV-59003'").fetchone()
+    other = empty.execute("SELECT r.content FROM tracking_events e JOIN raw_records r ON r.id = e.raw_id LIMIT 1").fetchone()[0]
+    assert replay_record(empty, row["id"], other)["outcome"] == "failed"
+
+
+def test_a_demo_batch_is_all_or_nothing(empty, monkeypatch):
+    from pipeline import simulate
+    build(empty)
+    before = count(empty, "raw_records")
+
+    def crash(*_):
+        raise RuntimeError("power cut")
+    with monkeypatch.context() as patch:
+        patch.setattr(simulate, "refresh", crash)
+        with pytest.raises(RuntimeError):
+            simulate.push_next_batch(empty)
+    assert count(empty, "raw_records") == before
+    assert simulate.push_next_batch(empty)["batch"] == 1
+
+
+def test_one_late_order_is_a_question_not_a_reason_to_change_carrier(empty):
+    from pipeline.summary import top_fixes
+    late = [event(f"EV-{n}", time="2026-12-12T09:00:00Z", order_id=f"ORD-{n}") for n in (1, 2, 3)]
+    load(empty, [order("ORD-1")], late[:1])
+    refresh(empty)
+    assert top_fixes(empty)[0]["action"] == "Ask Northline why an Enterprise order was late"
+    load(empty, [order("ORD-1"), order("ORD-2"), order("ORD-3")], late)
+    refresh(empty)
+    assert top_fixes(empty)[0]["action"] == "Move new Enterprise orders off Northline"
+
+
+def test_a_foreign_bill_states_the_exchange_rate(empty):
+    load(empty, [order()], [event()], [bill(amount="150.00", currency="EUR")])
+    refresh(empty)
+    row = empty.execute("SELECT * FROM exceptions").fetchone()
+    assert "we assume 1 EUR = 1.10 USD" in row["calculation"]
+    assert "Exchange rate used: 1 EUR = 1.10 USD" in dispute_email(empty, row["id"])["body"]
+
+
+def test_a_third_bill_is_told_apart_from_the_second(empty):
+    load(empty, [order()], [event()], [bill("INV-1"), bill("INV-2"), bill("INV-3")])
+    refresh(empty)
+    assert dict(empty.execute("SELECT id, problem FROM exceptions").fetchall()) == {
+        "OVR-INV-2": "Billed twice", "OVR-INV-3": "Billed 3 times"}

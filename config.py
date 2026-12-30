@@ -37,6 +37,10 @@ STALLED_SHARE = Decimal("0.10")
 # Fixed, illustrative exchange rates to USD. They are not market rates.
 FX_TO_USD = {"USD": Decimal("1"), "EUR": Decimal("1.10"), "INR": Decimal("0.012")}
 
+# Only advise moving orders off a carrier when at least this many were late.
+# One late order is a question to ask, not a pattern.
+MIN_LATE_TO_MOVE = 3
+
 # SwiftShip's own guess at its monthly loss. The only outside figure we use.
 CLIENT_ESTIMATE_USD = Decimal("18000")
 

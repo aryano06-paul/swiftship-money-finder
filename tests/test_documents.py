@@ -45,6 +45,13 @@ def test_real_files_pass(built, name):
     ("diagnosis.md", "INV-3004 is for", "INV-3053 is for", "belongs to ORD-1051"),
     ("diagnosis.md", "$4,740.00\n", "$3,700.00\n", "does not match any figure in the database for ORD-1003"),
     ("email_carrier_dispute.md", "Contracted rate: $132.00", "Contracted rate: $180.40", "is not the contracted rate"),
+    # Real figures of the same order under the wrong label, and claims that are not dollars
+    ("email_carrier_dispute.md", "disputing $48.40", "disputing $180.40", "$180.40 is not an overcharge"),
+    ("email_carrier_dispute.md", "Amount billed: $180.40", "Amount billed: $132.00", "$132.00 is not the billed amount"),
+    ("diagnosis.md", "6 days late", "60 days late", "'60 days late' does not match"),
+    ("diagnosis.md", "5% a day =", "50% a day =", "not one of our penalty rates"),
+    ("diagnosis.md", "Northline was late on 8 of 19", "Quickhaul was late on 8 of 19", "not a late count in the database for Quickhaul"),
+    ("diagnosis.md", "$948.00 penalty", "99,999 USD penalty", "so it can be checked"),
     ("email_carrier_dispute.md", "$48.40, or", "$48.4k, or", "shortened"),
     ("email_carrier_dispute.md", "Hello Quickhaul", "Hello [name]", "placeholder"),
     ("email_carrier_dispute.md", "INV-3010, dated", "INV-3011, dated", "INV-3011 belongs to"),
@@ -67,6 +74,15 @@ def test_handover_style_text(built):
 def test_a_total_next_to_an_order_gets_a_helpful_message(built):
     problems = check_text(built, "ORD-1003 is part of the $3,055.00 we could avoid.\n")
     assert len(problems) == 1 and "Put the total on its own line" in problems[0]
+
+
+@pytest.mark.parametrize("text, ok", [
+    ("ORD-1003 cost $948.00 and ORD-1051 cost $555.00.", True), ("ORD-1003 cost $555.00 and ORD-1051 cost $948.00.", False),
+    ("$948.00 for ORD-1003 and $555.00 for ORD-1051.", True), ("$555.00 for ORD-1003 and $948.00 for ORD-1051.", False),
+    ("Northline 8 of 19 orders, Quickhaul 3 of 18 orders", True), ("Northline 3 of 18 orders, Quickhaul 8 of 19 orders", False),
+])
+def test_figures_belong_to_the_name_beside_them(built, text, ok):
+    assert (check_text(built, text + "\n") == []) is ok
 
 
 def test_true_subtotals_are_accepted(built):

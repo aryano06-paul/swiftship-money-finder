@@ -14,7 +14,7 @@ from pathlib import Path
 
 import config
 from pipeline import db
-from pipeline.normalize import day_text, money, time_text, to_usd, usd_text
+from pipeline.normalize import day_text, money, rate_text, time_text, to_usd, usd_text
 from pipeline.reconcile import (Shipment, amount_in_usd, carrier_name, event_time, load_shipments,
                                 status_words)
 from pipeline.run import build
@@ -168,19 +168,21 @@ def dispute_email(conn: sqlite3.Connection, exception_id: str) -> dict[str, str]
             f"{already_billed_by} already billed this order on invoice {first['record_id']}, dated "
             f"{day_text(date.fromisoformat(first['record_date']))}. We have one delivery on record, so we expected one invoice.",
             f"please cancel invoice {bill['record_id']} and send a credit note for {claim}",
-            "a proof of a second delivery"),
+            "proof of a second delivery"),
         "billed_but_cancelled": (
             "This order was cancelled, and your tracking does not show a delivery." + (
                 " It does show a collection. If you charge for that, please send us the agreed fee separately."
                 if shipment.events else ""),
             f"please cancel invoice {bill['record_id']} and send a credit note for {claim}",
-            "a proof of delivery"),
+            "proof of delivery"),
     }[row["rule"]]
     details = [f"Invoice: {bill['record_id']}, dated {day_text(date.fromisoformat(bill['record_date']))}",
                f"Order: {row['order_id']}"]
     if rate is not None:
         details.append(f"Contracted rate: {usd_text(rate)}")
     details.append(f"Amount billed: {amount_in_usd(bill['amount_cents'], bill['currency'])}")
+    if bill["currency"] != "USD":
+        details.append(f"Exchange rate used: {rate_text(bill['currency'])}")
     details.append(f"Amount in dispute: {claim}")
     body = "\n\n".join([
         f"Hello {carrier} billing team,",

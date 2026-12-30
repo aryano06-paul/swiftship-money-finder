@@ -198,6 +198,11 @@ def money(cents: int, currency: str = "USD") -> str:
     return f"{symbol}{Decimal(cents) / 100:,.2f}"
 
 
+def rate_text(currency: str) -> str:
+    """1 EUR = 1.10 USD"""
+    return f"1 {currency} = {config.FX_TO_USD[currency]} USD"
+
+
 def usd_text(amount: Decimal) -> str:
     return money(round_to_cents(amount))
 

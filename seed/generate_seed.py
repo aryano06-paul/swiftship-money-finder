@@ -398,7 +398,7 @@ class SeedBuilder:
                    'status "Teleported" is not a tracking status we know')
         self.fault("unreadable: event after as-of time", "tracking_events.jsonl", "EV-59002",
                    'event_time "2027-01-04T10:00:00Z" is in the future')
-        self.fault("unreadable: broken JSON", "tracking_events.jsonl", "", "the line is damaged: it is not valid JSON")
+        self.fault("unreadable: broken JSON", "tracking_events.jsonl", "EV-59003", "the line is damaged: it is not valid JSON")
         return lines
 
     def first_undelivered(self) -> dict:

@@ -1,4 +1,4 @@
-"""Approve Dispute, Mark Resolved and Escalate, with a history that is only ever added to.
+"""Approve Dispute, Mark Resolved, Escalate and Reopen, with a history that is only ever added to.
 
 The latest entry for an exception is its current status. Totals never change because of a
 status: money still open and money marked resolved are reported next to each other.
@@ -16,6 +16,7 @@ ACTIONS = {
     "approve_dispute": ("dispute_approved", {"open", "escalated"}),
     "mark_resolved": ("resolved", {"open", "escalated", "dispute_approved"}),
     "escalate": ("escalated", {"open", "dispute_approved"}),
+    "reopen": ("open", {"resolved"}),   # for a wrong click: the history keeps both steps
 }
 STATUS_NAMES = {"open": "Open", "dispute_approved": "Dispute approved", "resolved": "Resolved", "escalated": "Escalated"}
 

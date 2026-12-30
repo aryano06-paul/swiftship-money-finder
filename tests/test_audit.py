@@ -31,6 +31,13 @@ def test_every_step_is_saved(built):
     assert [h["new_status"] for h in history(built, order_id)] == ["Resolved", "Dispute approved", "Escalated"]
 
 
+def test_a_wrong_click_can_be_undone_and_stays_in_the_history(built):
+    record_action(built, OVERCHARGE, "mark_resolved")
+    record_action(built, OVERCHARGE, "reopen")
+    assert current_status(built, OVERCHARGE) == "open"
+    assert built.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0] == 2
+
+
 def test_a_status_never_changes_the_total(built):
     before = summarize(built)
     record_action(built, OVERCHARGE, "mark_resolved")

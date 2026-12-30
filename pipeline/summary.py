@@ -55,10 +55,13 @@ def totals_by_status(conn: sqlite3.Connection, where: str, values: list[str]) ->
     return {name: found.get(name, 0) for name in ("open", "dispute_approved", "escalated", "resolved")}
 
 
-def fix_text(kind: str, carrier: str, tier: str | None) -> str:
+def fix_text(kind: str, carrier: str, tier: str | None, count: int) -> str:
     """The action that would stop this group of problems."""
     name = carrier_name(carrier)
     if kind == "sla_breach":
+        if count < config.MIN_LATE_TO_MOVE:
+            return f"Ask {name} why {'an' if tier == 'Enterprise' else 'a'} {tier} order was late" if count == 1 else (
+                f"Ask {name} why {count} {tier} orders were late")
         return f"Move new {tier} orders off {name}"
     if kind == "billing_overcharge":
         return f"Check {name} bills on {tier} orders before paying"
@@ -76,7 +79,7 @@ def top_fixes(conn: sqlite3.Connection, limit: int = 3) -> list[dict]:
         GROUP BY type, carrier_code, tier HAVING cents > 0
         ORDER BY cents DESC, type, carrier_code, tier LIMIT ?""", (limit,))
     return [{"type": row["type"], "carrier_code": row["carrier_code"], "tier": row["tier"], "count": row["count"],
-             "amount_cents": row["cents"], "action": fix_text(row["type"], row["carrier_code"], row["tier"])}
+             "amount_cents": row["cents"], "action": fix_text(row["type"], row["carrier_code"], row["tier"], row["count"])}
             for row in rows]
 
 

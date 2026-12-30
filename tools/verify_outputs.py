@@ -23,7 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config  # noqa: E402
 from pipeline import db  # noqa: E402
-from pipeline.normalize import SYMBOLS, parse_date, round_to_cents, to_usd  # noqa: E402
+from pipeline.normalize import SYMBOLS, parse_date, rate_text, round_to_cents, to_usd  # noqa: E402
+from pipeline.reconcile import carrier_name  # noqa: E402
 from pipeline.run import build  # noqa: E402
 from pipeline.summary import summarize  # noqa: E402
 
@@ -38,7 +39,13 @@ DATE = re.compile(rf"\b(\d{{1,2}}) ({MONTH})\b(?: (\d{{4}}))?|\b({MONTH}) (\d{{1
                   r"\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2}/\d{1,2}/\d{4})\b", re.IGNORECASE)
 CLOCK = re.compile(r"\b(\d{1,2}:\d{2})\b")
 LATE_COUNT = re.compile(r"\b(\d+) (?:out )?of (?:the |its |their )?(\d+) orders\b")
+# Labels that say what kind of figure follows. A real figure under the wrong label is still wrong.
 CONTRACTED = re.compile(r"contracted rate[^$\n]{0,25}\$([\d,.]*\d)", re.IGNORECASE)
+BILLED = re.compile(r"amount billed[^$\u20ac\u20b9\n]{0,10}([$\u20ac\u20b9])([\d,.]*\d)", re.IGNORECASE)
+DISPUTED = re.compile(r"(?:in dispute|disputing|credit note for)[^$\n]{0,10}\$([\d,.]*\d)", re.IGNORECASE)
+DAYS_LATE = re.compile(r"\b(\d+) days? late\b")
+DAILY_RATE = re.compile(r"(\d+(?:\.\d+)?)% (?:a|per) day")
+OTHER_MONEY = re.compile(r"\d[\d,.]* ?(?:USD|EUR|INR|dollars|euros|rupees)\b|[\u00a3\u00a5]\s?\d[\d,.]*", re.IGNORECASE)
 PLACEHOLDER = re.compile(r"\bTODO\b|\bTBD\b|\bXX+\b|\{[^}\n]*\}|\[(?!x\]| \])[^\]\n]*\](?!\()|lorem ipsum", re.IGNORECASE)
 
 
@@ -50,6 +57,9 @@ class Facts:
     dates: set[date] = field(default_factory=set)
     clocks: set[str] = field(default_factory=set)
     contracted: set[int] = field(default_factory=set)
+    billed: set[tuple[str, int]] = field(default_factory=set)
+    disputed: set[int] = field(default_factory=set)
+    days_late: set[int] = field(default_factory=set)
 
     def add_text(self, text: str) -> None:
         """Take the figures out of a stored calculation or explanation."""
@@ -64,9 +74,12 @@ def to_cents(number: str) -> int:
     return round_to_cents(Decimal(number.replace(",", "")))
 
 
-def add_amount(facts: Facts, cents: int, currency: str) -> None:
+def add_amount(facts: Facts, cents: int, currency: str) -> set[tuple[str, int]]:
+    """Add an amount in its own currency and in dollars. Returns both."""
     sign = {code: symbol for symbol, code in SYMBOLS.items()}[currency]
-    facts.money |= {(sign, cents), ("$", round_to_cents(to_usd(cents, currency)))}
+    both = {(sign, cents), ("$", round_to_cents(to_usd(cents, currency)))}
+    facts.money |= both
+    return both
 
 
 def order_facts(conn: sqlite3.Connection) -> dict[str, Facts]:
@@ -90,12 +103,16 @@ def order_facts(conn: sqlite3.Connection) -> dict[str, Facts]:
     for row in conn.execute("SELECT * FROM billing_records"):
         f = facts.setdefault(row["order_id"], Facts())
         f.ids.add(row["record_id"])
-        add_amount(f, row["amount_cents"], row["currency"])
+        f.billed |= add_amount(f, row["amount_cents"], row["currency"])
         f.dates.add(date.fromisoformat(row["record_date"]))
     for row in conn.execute("SELECT * FROM exceptions"):
         f = facts[row["order_id"]]
         f.money.add(("$", row["amount_cents"]))
         f.add_text(row["explanation"])
+        if row["type"] == "billing_overcharge":
+            f.disputed.add(row["amount_cents"])
+        if row["type"] == "sla_breach":
+            f.days_late.add(json.loads(row["inputs"])["days_late"])
         for step in json.loads(row["calculation"]):
             f.add_text(step)
     for row in conn.execute("SELECT order_id, SUM(amount_cents) AS cents FROM exceptions GROUP BY order_id"):
@@ -107,8 +124,8 @@ def order_facts(conn: sqlite3.Connection) -> dict[str, Facts]:
     return facts
 
 
-def overall_facts(conn: sqlite3.Connection) -> tuple[Facts, set[tuple[int, int]]]:
-    """Totals and the dates we set ourselves. Returns the facts and the allowed 'x of y orders' pairs."""
+def overall_facts(conn: sqlite3.Connection) -> tuple[Facts, dict[str, tuple[int, int]]]:
+    """Totals and the dates we set ourselves. Returns the facts and the late count for each carrier and overall."""
     s = summarize(conn)
     amounts = [s["total_cents"], s["estimate_cents"], s["assumed_cents"], round_to_cents(config.TOLERANCE_MIN_USD)]
     # Every true subtotal may be quoted: by type, by carrier, by type and tier, and so on.
@@ -122,7 +139,8 @@ def overall_facts(conn: sqlite3.Connection) -> tuple[Facts, set[tuple[int, int]]
                   dates={today, today + timedelta(days=config.CARRIER_REPLY_DAYS),
                          today + timedelta(days=config.CUSTOMER_UPDATE_DAYS)})
     facts.ids = {row[0] for row in conn.execute("SELECT record_key FROM quarantine WHERE record_key IS NOT NULL")}
-    late = {(row["late"], row["orders"]) for row in [s["late"], *s["late"]["by_carrier"].values()]}
+    late = {carrier_name(code): (row["late"], row["orders"]) for code, row in s["late"]["by_carrier"].items()}
+    late["all carriers"] = (s["late"]["late"], s["late"]["orders"])
     return facts, late
 
 
@@ -141,10 +159,43 @@ def money_matches(allowed: set[tuple[str, int]], sign: str, number: str) -> bool
     return "." not in number and any(s == sign and round_to_cents(Decimal(c) / 10000) * 100 == cents for s, c in allowed)
 
 
-def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Facts, late: set[tuple[int, int]],
+def split_by_order(line: str, orders: dict[str, Facts]) -> list[str]:
+    """Cut a line that names several orders, so each figure is checked against the right one.
+
+    'ORD-1 cost $5 and ORD-2 cost $6' is cut before each order. If a figure comes before the
+    first order, as in '$5 for ORD-1 and $6 for ORD-2', it is cut after each order.
+    """
+    found = [m for m in ID.finditer(line) if m.group(0) in orders]
+    if len({m.group(0) for m in found}) < 2:
+        return [line]
+    figure = MONEY.search(line)
+    figure_first = figure is not None and figure.start() < found[0].start()
+    cuts = [m.end() for m in found[:-1]] if figure_first else [m.start() for m in found[1:]]
+    edges = [0, *cuts, len(line)]
+    return [line[a:b] for a, b in zip(edges, edges[1:])]
+
+
+def check_late_counts(line: str, late: dict[str, tuple[int, int]]) -> list[str]:
+    """'Northline was late on x of y orders' must be Northline's own count."""
+    problems = []
+    for match in LATE_COUNT.finditer(line):
+        pair = (int(match.group(1)), int(match.group(2)))
+        before = line[:match.start()]
+        named = max(late, key=before.rfind)
+        allowed = {late[named], late["all carriers"]} if named in before else set(late.values())
+        if pair not in allowed:
+            about = f" for {named}" if named in before else ""
+            problems.append(f"'{match.group(0)}' is not a late count in the database{about}")
+    return problems
+
+
+def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Facts, late: dict[str, tuple[int, int]],
                plan_dates_allowed: bool) -> list[str]:
     """Return the problems on one line. 'near' lists the orders named in the same section."""
-    problems = []
+    pieces = split_by_order(line, orders)
+    if len(pieces) > 1:
+        return [p for piece in pieces for p in check_line(piece, near, orders, overall, late, plan_dates_allowed)]
+    problems = check_late_counts(line, late)
     owner = {record_id: order_id for order_id, f in orders.items() for record_id in f.ids}
     here = ID.findall(line)
     named = [i for i in here if i in orders]
@@ -176,6 +227,23 @@ def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Fa
     for number in CONTRACTED.findall(line):
         if allowed.contracted and to_cents(number) not in allowed.contracted:
             problems.append(f"${number} is not the contracted rate{about}")
+    for sign, number in BILLED.findall(line):
+        if allowed.billed and (sign, to_cents(number)) not in allowed.billed:
+            problems.append(f"{sign}{number} is not the billed amount{about}")
+    for number in DISPUTED.findall(line):
+        if allowed.disputed and to_cents(number) not in allowed.disputed:
+            problems.append(f"${number} is not an overcharge{about}")
+    for days in DAYS_LATE.findall(line):
+        if allowed.days_late and int(days) not in allowed.days_late:
+            problems.append(f"'{days} days late' does not match the database{about}")
+    for rate in DAILY_RATE.findall(line):
+        if Decimal(rate) / 100 not in config.PENALTY_PER_DAY.values():
+            problems.append(f"{rate}% a day is not one of our penalty rates")
+    without_rates = line
+    for currency in config.FX_TO_USD:   # "1 EUR = 1.10 USD" is an exchange rate, not an amount
+        without_rates = without_rates.replace(rate_text(currency), "")
+    for amount in OTHER_MONEY.findall(without_rates):
+        problems.append(f"write {amount.strip()} with a $, \u20ac or \u20b9 sign so it can be checked")
     for match in DATE.finditer(line):
         try:
             found = read_date(match)
@@ -188,9 +256,6 @@ def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Fa
     for clock in CLOCK.findall(line):
         if clock not in allowed.clocks:
             problems.append(f"the time {clock} does not match the database{about}")
-    for part, whole in LATE_COUNT.findall(line):
-        if (int(part), int(whole)) not in late:
-            problems.append(f"'{part} of {whole} orders' is not a late count in the database")
     if found := PLACEHOLDER.search(line):
         problems.append(f"leftover placeholder: {found.group(0)}")
     return problems

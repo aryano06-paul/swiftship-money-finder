@@ -15,7 +15,7 @@ from decimal import Decimal
 
 import config
 from pipeline.db import transaction
-from pipeline.normalize import day_text, money, round_to_cents, time_text, to_usd, usd_text
+from pipeline.normalize import day_text, money, rate_text, round_to_cents, time_text, to_usd, usd_text
 
 
 @dataclass
@@ -98,7 +98,7 @@ def load_shipments(conn: sqlite3.Connection) -> dict[str, Shipment]:
         # The original bill is the earliest one from the order's own carrier. A bill from another
         # carrier must not turn the right carrier's bill into the "extra" one.
         own = shipment.order["carrier_code"]
-        shipment.charges.sort(key=lambda b: (b["carrier_code"] != own, b["record_date"], b["record_id"]))
+        shipment.charges.sort(key=lambda b: (own not in ("UNKNOWN", b["carrier_code"]), b["record_date"], b["record_id"]))
     return shipments
 
 
@@ -219,10 +219,16 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
     inputs = {"bill_id": bill_id, "billed_cents": bill["amount_cents"], "currency": bill["currency"],
               "contracted_usd": str(contracted) if contracted is not None else None}
 
+    if bill["currency"] != "USD":
+        billed_text += f" (we assume {rate_text(bill['currency'])})"
+
     def overcharge(rule: str, amount: Decimal, problem: str, story: str, steps: list[str], bills: list) -> ExceptionRow:
-        return order_exception(shipment, id=f"OVR-{bill_id}", type="billing_overcharge", rule=rule,
+        row = order_exception(shipment, id=f"OVR-{bill_id}", type="billing_overcharge", rule=rule,
                                amount_cents=round_to_cents(amount), money_group="claim_back", problem=problem,
                                explanation=story, calculation=steps, inputs=inputs, sources=sources_for(shipment, bills))
+        if bill["carrier_code"] != "UNKNOWN":
+            row.carrier_code = bill["carrier_code"]   # the money is owed by whoever sent the bill
+        return row
 
     def review(rule: str, problem: str, story: str) -> ExceptionRow:
         return order_exception(shipment, id=f"ORP-{bill_id}", type="orphan_or_conflict", rule=rule, amount_cents=0,
@@ -230,8 +236,11 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
                                calculation=["No dollar figure until someone checks which record is right"],
                                inputs=inputs, sources=sources_for(shipment, [bill]))
 
-    if position > 0:
-        return overcharge("extra_bill", billed, "Billed twice",
+    # If we do not know the order's carrier, bills from two carriers do not tell us which one is extra.
+    can_tell = order["carrier_code"] != "UNKNOWN" or bill["carrier_code"] == first["carrier_code"]
+    if position > 0 and can_tell:
+        times = "twice" if position == 1 else f"{position + 1} times"
+        return overcharge("extra_bill", billed, f"Billed {times}",
                           f"{carrier_name(first['carrier_code'])} already billed this order on {first['record_id']} "
                           f"({day_text(date.fromisoformat(first['record_date']))}). {bill_id} from {billed_by} "
                           "is an extra bill for the same delivery.",
@@ -246,6 +255,11 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
                       "so they may ask for a collection fee.")
         return overcharge("billed_but_cancelled", billed, "Billed, but cancelled", story,
                           [f"Billed: {billed_text}", "Deliveries made: 0", f"To claim back: {usd_text(billed)}"], [bill])
+    if order["carrier_code"] == "UNKNOWN":
+        trackers = " and ".join(sorted({carrier_name(e["carrier_code"]) for e in shipment.events})) or "nobody"
+        return review("no_contracted_rate", "Carrier not known",
+                      f"The order has no carrier code, and we could not fill it in: tracking comes from {trackers}, "
+                      f"but {bill_id} comes from {billed_by}. So we cannot tell which contracted rate applies.")
     if contracted is None:
         return review("no_contracted_rate", "No agreed price found",
                       f"We cannot check {bill_id} because no contracted rate matches this order's carrier "
@@ -304,7 +318,10 @@ def check_status_conflict(shipment: Shipment) -> ExceptionRow | None:
         rule, problem = "update_after_delivery", "Moving after delivery"
         story = (f"Tracking says it was delivered {time_text(shipment.delivered_at)}, but a later update says "
                  f"'{status_words(shipment.status)}' on {time_text(last)}. We count it as delivered.")
-    elif order["status"] == "Complete" and shipment.events and not shipment.delivered_at:
+    elif order["status"] == "Complete" and not shipment.events:
+        rule, problem = "complete_but_not_delivered", "Complete, but no tracking"
+        story = "The order file says Complete, but we have no tracking updates at all for this order."
+    elif order["status"] == "Complete" and not shipment.delivered_at:
         last = event_time(shipment.events[-1])
         rule, problem = "complete_but_not_delivered", "Complete, but not delivered"
         story = (f"The order file says Complete, but the last tracking update was '{status_words(shipment.status)}' "

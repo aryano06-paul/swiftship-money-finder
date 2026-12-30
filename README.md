@@ -84,6 +84,7 @@ The brief does not give these values. They are ours, they live in `config.py`, a
 | Billing tolerance | The larger of 2% of the contracted rate or $1.00 |
 | Stalled | More than 48 hours since the last tracking event |
 | Value at risk while stalled | 10% of the order value |
+| Advice to change carrier | Only when 3 or more orders in the group were late |
 | Exchange rates | 1 EUR = 1.10 USD, 1 INR = 0.012 USD. Illustrative, not market rates |
 | Dates like 03/04/2026 | Day first, so 3 April |
 | Times with no time zone | UTC |
@@ -100,7 +101,7 @@ Money is stored as whole cents and calculated with `Decimal`. Each exception is 
 | Stuck in transit (`stalled_shipment`) | No tracking update for more than 48 hours and not delivered | 10% of the order value |
 | No match or conflict (`orphan_or_conflict`) | A bill, claim or tracking event with no order, a refund claim for an on-time order, or records that contradict each other | The bill or claim, or $0 when a person must decide |
 
-Some records contradict each other and get $0 until a person decides: a cancelled order that was delivered, an order marked complete that is still moving, a tracking update after delivery, a bill from another carrier, and an order whose carrier or contracted rate we do not know.
+Some records contradict each other. The contradiction itself gets $0 until a person decides: a cancelled order that was delivered, an order marked complete that is still moving, a tracking update after delivery, a bill from another carrier, and an order whose carrier or contracted rate we do not know. If such an order is also late, its penalty is still counted, because tracking shows no delivery.
 
 A missing carrier code is filled in only when tracking and billing both name the same single carrier. Otherwise the order says `UNKNOWN`.
 
@@ -127,7 +128,7 @@ The live page is a shared demo. Anyone with the link can change its data, and `R
 
 - **Fix and replay.** Open the records set aside, correct one and replay it. It goes through the normal intake code. If it loads, every total updates. If not, you see the new reason. The original and the edited version are both kept.
 - **Simulate dirty feed.** Loads the next of three small messy batches and shows what was loaded, skipped and set aside. In batch 1 the order file calls `promised_date` `delivery_promise`. That name is on an agreed list, so it is mapped and logged. In batch 2 the column is called `eta_window`, which nobody agreed on, so those rows are set aside.
-- **Approve dispute, Mark resolved and Escalate.** Each decision is added to `audit_log` with the time, the old and new status and an optional note. Nothing is sent. The total does not change: open and resolved amounts are shown separately.
+- **Approve dispute, Mark resolved, Escalate and Reopen.** Each decision is added to `audit_log` with the time, the old and new status and an optional note. Nothing is sent. The total does not change: open and resolved amounts are shown separately.
 
 The files in `outputs/` always describe the original sample data, whatever happens in the demo.
 
@@ -139,6 +140,7 @@ Does not work yet:
 
 - It reads files. It is not connected to a live ERP, carrier or billing system.
 - An order that changes legitimately (a new promised date, for example) looks like a conflicting duplicate. The first version is kept and the change waits in quarantine.
+- It does not check that tracking comes from the order's own carrier, or that a refund claim on a late order is larger than the penalty.
 - Credit notes and other negative amounts are set aside, not processed.
 - One month of data and three carriers. The late rates come from small numbers of orders.
 - There is no login. That is fine for sample data and not for real data.
@@ -149,4 +151,4 @@ Next: order version history, a daily scheduled load, alerts when a feed goes qui
 
 ## A note on AI
 
-I used AI coding tools to build this project. `CUSTOMER_HANDOVER.md` is written by hand. No language model is used when the project runs: every figure comes from the database, and every sentence comes from a template that `tools/verify_outputs.py` checks.
+I used AI coding tools to build this project. `CUSTOMER_HANDOVER.md` is written by hand. No language model is used when the project runs: every figure comes from the database, and every sentence comes from a template. `tools/verify_outputs.py` then checks the IDs, dates, times, dollar figures, late counts and days late in the documents. It cannot judge whether a sentence is well argued.

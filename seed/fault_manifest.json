@@ -459,7 +459,7 @@
     {
       "fault": "unreadable: broken JSON",
       "file": "tracking_events.jsonl",
-      "record_id": "",
+      "record_id": "EV-59003",
       "expected": "the line is damaged: it is not valid JSON"
     },
     {
