@@ -16,6 +16,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -97,6 +98,8 @@ def order_facts(conn: sqlite3.Connection) -> dict[str, Facts]:
         f.add_text(row["explanation"])
         for step in json.loads(row["calculation"]):
             f.add_text(step)
+    for row in conn.execute("SELECT order_id, SUM(amount_cents) AS cents FROM exceptions GROUP BY order_id"):
+        facts[row["order_id"]].money.add(("$", row["cents"]))
     for order_id, f in facts.items():
         f.ids.add(order_id)
         f.dates.add(config.AS_OF.date())
@@ -107,10 +110,13 @@ def order_facts(conn: sqlite3.Connection) -> dict[str, Facts]:
 def overall_facts(conn: sqlite3.Connection) -> tuple[Facts, set[tuple[int, int]]]:
     """Totals and the dates we set ourselves. Returns the facts and the allowed 'x of y orders' pairs."""
     s = summarize(conn)
-    amounts = [s["total_cents"], s["estimate_cents"], *(row["amount_cents"] for row in s["top_fixes"]),
-               *(row["amount_cents"] for row in s["by_type_and_carrier"])]
-    for part in ("by_type", "by_carrier", "by_group"):
-        amounts += [row["amount_cents"] for row in s[part].values()]
+    amounts = [s["total_cents"], s["estimate_cents"], round_to_cents(config.TOLERANCE_MIN_USD)]
+    # Every true subtotal may be quoted: by type, by carrier, by type and tier, and so on.
+    columns = ["type", "rule", "carrier_code", "tier", "money_group"]
+    for size in range(1, len(columns) + 1):
+        for chosen in combinations(columns, size):
+            amounts += [row[0] for row in conn.execute(
+                f"SELECT SUM(amount_cents) FROM exceptions GROUP BY {', '.join(chosen)}")]
     today = config.AS_OF.date()
     facts = Facts(money={("$", cents) for cents in amounts}, clocks={f"{config.AS_OF:%H:%M}"},
                   dates={today, today + timedelta(days=config.CARRIER_REPLY_DAYS),

@@ -5,6 +5,7 @@ to people as it is, so it is written in plain English.
 """
 
 import re
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -24,7 +25,12 @@ TIMESTAMP = re.compile(r"(.+?)[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|
 PLAIN_NUMBER = re.compile(r"\d+(\.\d{1,2})?", re.ASCII)
 COMMA_NUMBER = re.compile(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", re.ASCII)
 INDIAN_NUMBER = re.compile(r"\d{1,2}(,\d{2})*,\d{3}(\.\d{1,2})?", re.ASCII)   # 1,00,000.00
+# What other systems write when they mean "nothing here".
+EMPTY_WORDS = {"NULL", "NONE", "N/A", "NA", "NAN"}
 RECORD_ID = re.compile(r"[A-Z0-9][A-Z0-9_-]{1,39}", re.ASCII)
+
+
+AS_OF_TEXT = f"{config.AS_OF.day} {MONTHS[config.AS_OF.month - 1].capitalize()} {config.AS_OF:%Y, %H:%M} UTC"
 
 
 class RecordError(Exception):
@@ -45,6 +51,8 @@ def required_text(field: str, value: object, max_length: int = 120) -> str:
         raise RecordError(field, f"{field} is missing")
     if len(text) > max_length:
         raise RecordError(field, f"{field} is longer than {max_length} characters")
+    if any(unicodedata.category(char) in ("Cc", "Cf", "Cs") for char in text):
+        raise RecordError(field, f"{field} contains an invisible character, often left over from copy and paste")
     return text
 
 
@@ -80,7 +88,7 @@ def parse_past_date(field: str, value: object) -> date:
     """A date that has already happened, such as an invoice date."""
     parsed = parse_date(field, value)
     if parsed > config.AS_OF.date():
-        raise RecordError(field, f'{field} "{str(value).strip()}" is after the as-of time')
+        raise RecordError(field, f'{field} "{str(value).strip()}" is in the future: it is after the as-of time ({AS_OF_TEXT})')
     return parsed
 
 
@@ -89,7 +97,8 @@ def parse_past_time(field: str, value: object) -> datetime:
     text = required_text(field, value)
     match = TIMESTAMP.fullmatch(text)
     if not match:
-        raise RecordError(field, f'{field} "{text}" is not a date with a time')
+        raise RecordError(field, f'{field} "{text}" is not a date with a time we can read. '
+                                 "A good example is 2026-12-05T10:30:00Z or 2026-12-05T16:00:00+05:30")
     day_text, hour, minute, second, zone = match.groups()
     day = parse_date(field, day_text)
     try:
@@ -103,7 +112,7 @@ def parse_past_time(field: str, value: object) -> datetime:
         offset = timedelta(hours=hours, minutes=minutes)
         moment = moment - offset if zone[0] == "+" else moment + offset
     if moment > config.AS_OF:
-        raise RecordError(field, f'{field} "{text}" is after the as-of time')
+        raise RecordError(field, f'{field} "{text}" is in the future: it is after the as-of time ({AS_OF_TEXT})')
     return moment
 
 
@@ -141,6 +150,8 @@ def parse_cents(field: str, value: object, currency: str) -> int:
 
 def parse_id(field: str, value: object) -> str:
     text = required_text(field, value).upper()
+    if text in EMPTY_WORDS:
+        raise RecordError(field, f'{field} is missing (it says "{text}")')
     if not RECORD_ID.fullmatch(text):
         raise RecordError(field, f'{field} "{text}" is not a valid ID')
     return text
@@ -148,7 +159,7 @@ def parse_id(field: str, value: object) -> str:
 
 def parse_carrier(field: str, value: object) -> str | None:
     """'Metro Cargo' and 'METRO_CARGO' are the same carrier. Empty gives None."""
-    if value is None or str(value).strip() == "":
+    if value is None or str(value).strip().upper() in {"", *EMPTY_WORDS}:
         return None
     text = required_text(field, value).upper().replace(" ", "_").replace("-", "_")
     if not RECORD_ID.fullmatch(text):

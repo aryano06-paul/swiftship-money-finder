@@ -162,7 +162,7 @@ def test_bill_for_a_cancelled_order(empty):
 
 def test_cancelled_but_delivered_goes_to_review(empty):
     load(empty, [order(status="Cancelled")], ON_TIME, [bill()])
-    assert exceptions(empty) == {"ORP-ORD-1": ("cancelled_but_delivered", 0, "review")}
+    assert exceptions(empty) == {"CNF-ORD-1": ("cancelled_but_delivered", 0, "review")}
 
 
 def test_above_contract(empty):
@@ -210,7 +210,7 @@ def test_charge_and_claim_without_an_order(empty):
 
 def test_tracking_without_an_order_is_one_problem_per_order(empty):
     load(empty, [], [event("EV-1", "PickedUp", "2026-12-01T09:00:00Z"), event("EV-2", "InTransit", "2026-12-02T09:00:00Z")])
-    assert exceptions(empty) == {"ORP-ORD-1": ("tracking_without_order", 0, "review")}
+    assert exceptions(empty) == {"TRK-ORD-1": ("tracking_without_order", 0, "review")}
 
 
 def test_orphan_explains_when_its_order_row_was_set_aside(empty):
@@ -238,7 +238,7 @@ def test_claim_on_a_cancelled_order_needs_review(empty):
 
 def test_complete_but_not_delivered(empty):
     load(empty, [order(promised="2026-12-31")], [event(status="InTransit", time="2026-12-29T09:00:00Z")])
-    assert exceptions(empty) == {"ORP-ORD-1": ("complete_but_not_delivered", 0, "review")}
+    assert exceptions(empty) == {"CNF-ORD-1": ("complete_but_not_delivered", 0, "review")}
 
 
 # ---- the whole sample data set ----------------------------------------------------------

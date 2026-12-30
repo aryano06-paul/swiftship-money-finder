@@ -26,7 +26,7 @@ def batches_loaded(conn: sqlite3.Connection) -> int:
 
 def demo_state(conn: sqlite3.Connection) -> dict:
     """Has anyone changed the original sample data?"""
-    fixes = conn.execute("SELECT COUNT(*) FROM quarantine WHERE status = 'resolved'").fetchone()[0]
+    fixes = conn.execute("SELECT COUNT(*) FROM replays WHERE outcome <> 'failed'").fetchone()[0]
     actions = conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
     return {"batches": batches_loaded(conn), "max_batches": batch_count(), "fixes": fixes, "actions": actions}
 

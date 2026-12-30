@@ -100,8 +100,15 @@ Money is stored as whole cents and calculated with `Decimal`. Each exception is 
 | Stuck in transit (`stalled_shipment`) | No tracking update for more than 48 hours and not delivered | 10% of the order value |
 | No match or conflict (`orphan_or_conflict`) | A bill, claim or tracking event with no order, a refund claim for an on-time order, or records that contradict each other | The bill or claim, or $0 when a person must decide |
 
+Some records contradict each other and get $0 until a person decides: a cancelled order that was delivered, an order marked complete that is still moving, a tracking update after delivery, a bill from another carrier, and an order whose carrier or contracted rate we do not know.
+
+A missing carrier code is filled in only when tracking and billing both name the same single carrier. Otherwise the order says `UNKNOWN`.
+
+The late rate is late orders divided by all orders that were not cancelled. That includes orders that are still on their way and not due yet, so the final rate for the month can be higher.
+
 ### No dollar is counted twice
 
+- The original bill is the earliest one from the order's own carrier. Any other bill is extra.
 - A bill gets at most one exception. The checks run in a fixed order and stop at the first match: no order, extra bill, cancelled, above contract.
 - An order that is both late and stalled keeps both flags, but only the late penalty has a value.
 - A refund claim on a late order is linked to that penalty and adds nothing.
@@ -135,6 +142,7 @@ Does not work yet:
 - Credit notes and other negative amounts are set aside, not processed.
 - One month of data and three carriers. The late rates come from small numbers of orders.
 - There is no login. That is fine for sample data and not for real data.
+- The demo has limits (3 batches, 200 replays, 500 decisions), so one busy visitor can use them up until someone resets it.
 - On the free host, demo changes disappear when the server restarts.
 
 Next: order version history, a daily scheduled load, alerts when a feed goes quiet, and the real penalty terms from SwiftShip's contracts.

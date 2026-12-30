@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS quarantine (
     quarantined_at TEXT NOT NULL,
     raw_id         INTEGER NOT NULL REFERENCES raw_records(id),
     status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+    resolution     TEXT NOT NULL DEFAULT '',   -- how it was resolved
     UNIQUE (source_file, content_hash)
 );
 -- Every attempt to fix a quarantined record. The original stays in quarantine and raw_records.
@@ -114,6 +115,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     id           INTEGER PRIMARY KEY,
     acted_at     TEXT NOT NULL,
     exception_id TEXT NOT NULL,          -- exception IDs stay the same when the table is rebuilt
+    rule         TEXT NOT NULL,          -- if the record later breaks a different rule, that is a new problem
     action       TEXT NOT NULL,
     old_status   TEXT NOT NULL,
     new_status   TEXT NOT NULL,

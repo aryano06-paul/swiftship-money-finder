@@ -45,10 +45,10 @@ def database_path() -> Path:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Build the database from the seed files if it is missing."""
+    """Build the database from the seed files. If it exists, this changes nothing, because loading
+    twice is safe. If an earlier start was interrupted half-way, this finishes the job."""
     conn = db.connect(database_path())
-    if conn.execute("SELECT COUNT(*) FROM load_log").fetchone()[0] == 0:
-        build(conn)
+    build(conn)
     conn.close()
     yield
 

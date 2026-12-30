@@ -50,7 +50,7 @@ def totals_by_status(conn: sqlite3.Connection, where: str, values: list[str]) ->
     """The same total, split by what people decided. Statuses never change the total itself."""
     found = dict(conn.execute(f"""
         SELECT COALESCE(s.status, 'open'), SUM(amount_cents) FROM exceptions
-        LEFT JOIN ({LATEST_STATUS}) s ON s.exception_id = exceptions.id
+        LEFT JOIN ({LATEST_STATUS}) s ON s.exception_id = exceptions.id AND s.rule = exceptions.rule
         WHERE {where} GROUP BY 1""", values).fetchall())
     return {name: found.get(name, 0) for name in ("open", "dispute_approved", "escalated", "resolved")}
 
@@ -59,7 +59,7 @@ def fix_text(kind: str, carrier: str, tier: str | None) -> str:
     """The action that would stop this group of problems."""
     name = carrier_name(carrier)
     if kind == "sla_breach":
-        return f"Move late {tier} orders off {name}"
+        return f"Move new {tier} orders off {name}"
     if kind == "billing_overcharge":
         return f"Check {name} bills on {tier} orders before paying"
     if kind == "stalled_shipment":
@@ -100,6 +100,8 @@ def summarize(conn: sqlite3.Connection, carrier: str | None = None, tier: str | 
         "by_type_and_carrier": [dict(row) for row in matrix],
         "by_status": totals_by_status(conn, where, values),
         "late": late_rates(conn, carrier, tier),
+        # Penalties and stalled packages use rates we assumed. Bills and claims use real amounts.
+        "assumed_cents": sum(by_type.get(name, nothing)["amount_cents"] for name in ("sla_breach", "stalled_shipment")),
         "overcharges_cents": by_type.get("billing_overcharge", nothing)["amount_cents"],
         "quarantined": conn.execute("SELECT COUNT(*) FROM quarantine WHERE status = 'open'").fetchone()[0],
         "estimate_cents": estimate, "traced_percent": rounded_percent(total, estimate),

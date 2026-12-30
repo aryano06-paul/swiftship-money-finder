@@ -99,7 +99,8 @@ def check_totals(page: Page, conn: sqlite3.Connection, carrier: str = "", tier: 
     label = f"{carrier or 'all'}, {tier or 'all'}, {kind or 'all'}"
     check(page.inner_text("#total") == money(expected["total_cents"]), f"total is wrong for {label}")
     cards = page.locator(".card .value").all_inner_texts()
-    check(cards == [money(expected["by_type"][t]["amount_cents"]) for t in TYPES], f"cards are wrong for {label}")
+    check(cards == [money(expected["by_type"][t]["amount_cents"]) if kind in ("", t) else "Hidden" for t in TYPES],
+          f"cards are wrong for {label}")
     groups = " ".join(page.locator("#groups dd").all_inner_texts())
     for name in ("lost", "claim_back", "prevent"):
         check(money(expected["by_group"][name]["amount_cents"]) in groups, f"{name} is wrong for {label}")
@@ -151,7 +152,9 @@ def check_size(browser: Browser, address: str, conn: sqlite3.Connection, name: s
         disputes = conn.execute("SELECT COUNT(*) FROM exceptions WHERE order_id = ? AND type = 'billing_overcharge'",
                                 (row["order_id"],)).fetchone()[0]
         check(page.locator("[data-dispute]").count() == disputes, f"dispute buttons on {row['order_id']}")
-        if name == "phone":
+        if name == "laptop":
+            check(page.locator("#panel h2").bounding_box()["y"] >= 0, "the panel stays in view after choosing a low row")
+        else:
             page.wait_for_timeout(700)
             top = page.locator("#panel").bounding_box()["y"]
             check(0 <= top < height / 2, "choosing a row brings the panel into view")
@@ -209,6 +212,14 @@ def check_size(browser: Browser, address: str, conn: sqlite3.Connection, name: s
     wait_until_ready(page)
     check(page.inner_text("#total") == money(summary["total_cents"]), "clearing the filters restores the total")
 
+    # The cards filter too
+    page.locator(".card").nth(1).click()
+    wait_until_ready(page)
+    check(page.input_value("select[name=type]") == "billing_overcharge", "a card sets the filter")
+    page.locator(".card").nth(1).click()
+    wait_until_ready(page)
+    check(page.input_value("select[name=type]") == "", "the same card clears it")
+
     # Keyboard only
     second = page.locator(".row-button").nth(1)
     second.focus()
@@ -230,12 +241,12 @@ def check_replay(browser: Browser, address: str, conn: sqlite3.Connection) -> No
     page.click("#open-quarantine")
     record = page.locator("#quarantine-list article").filter(has_text="INV-3901")
     record.get_by_role("button", name="Fix and replay").click()
-    box = record.get_by_label("Record")
-    bad = box.input_value()
-    box.fill(bad.replace("one hundred", "ten"))
+    box = record.get_by_label("amount")
+    check(box.input_value() == "one hundred", "each field has its own box")
+    box.fill("ten")
     record.get_by_role("button", name="Replay this record").click()
     expect(record).to_contain_text("Still not usable")
-    box.fill(bad.replace("one hundred", "100.00"))
+    record.get_by_label("amount").fill("100.00")
     record.get_by_role("button", name="Replay this record").click()
     expect(page.locator("#quarantine-result")).to_contain_text("The record was loaded")
     page.screenshot(path=SHOTS / "phone_replay.png")

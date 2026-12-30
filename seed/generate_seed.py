@@ -216,7 +216,7 @@ class SeedBuilder:
         })
         if extra.get("erp_status"):
             self.fault("complete but not delivered", "orders.csv", order_id, "review")
-            self.expect(f"ORP-{order_id}", "orphan_or_conflict", "complete_but_not_delivered", order_id)
+            self.expect(f"CNF-{order_id}", "orphan_or_conflict", "complete_but_not_delivered", order_id)
         self.add_billing(order_id, carrier, bill_carrier, service, story, extra, first_day)
         if extra.get("blank_carrier"):
             if carrier:
@@ -247,7 +247,7 @@ class SeedBuilder:
                 self.expect(f"SLA-{order_id}", "sla_breach", "late_delivered", order_id)
             if story == "cancelled_delivered":
                 self.fault("cancelled but delivered", "orders.csv", order_id, "review")
-                self.expect(f"ORP-{order_id}", "orphan_or_conflict", "cancelled_but_delivered", order_id)
+                self.expect(f"CNF-{order_id}", "orphan_or_conflict", "cancelled_but_delivered", order_id)
             return promised, start
 
         if story == "cancelled":
@@ -337,7 +337,7 @@ class SeedBuilder:
             event = self.add_event(order_id, carrier, status, self.at(date(2026, 12, day), 8, 18))
             self.fault("tracking with no order", "tracking_events.jsonl", event["event_id"], order_id)
         for order_id in ("ORD-9201", "ORD-9214"):
-            self.expect(f"ORP-{order_id}", "orphan_or_conflict", "tracking_without_order", order_id)
+            self.expect(f"TRK-{order_id}", "orphan_or_conflict", "tracking_without_order", order_id)
 
     # ---- repeats, late arrivals and unreadable records ----------------------
     def make_events_arrive_late(self) -> None:
@@ -397,8 +397,8 @@ class SeedBuilder:
         self.fault("unreadable: unknown status", "tracking_events.jsonl", "EV-59001",
                    'status "Teleported" is not a tracking status we know')
         self.fault("unreadable: event after as-of time", "tracking_events.jsonl", "EV-59002",
-                   'event_time "2027-01-04T10:00:00Z" is after the as-of time')
-        self.fault("unreadable: broken JSON", "tracking_events.jsonl", "", "the line is not valid JSON")
+                   'event_time "2027-01-04T10:00:00Z" is in the future')
+        self.fault("unreadable: broken JSON", "tracking_events.jsonl", "", "the line is damaged: it is not valid JSON")
         return lines
 
     def first_undelivered(self) -> dict:

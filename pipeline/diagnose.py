@@ -95,7 +95,7 @@ def likely_cause(shipment: Shipment) -> str:
     if shipment.days_late:
         return (f"The package probably waited inside {carrier}'s network, because the lost time falls after "
                 f"{carrier} collected it. The tracking feed gives no reason for the wait, so only {carrier} can explain it.")
-    if shipment.status != "Delivered":
+    if not shipment.delivered_at:
         return (f"The package may be lost, or {carrier} may have stopped sending updates. The records cannot tell us "
                 "which one.")
     return "The delivery itself looks normal, so this is probably a paperwork error."
@@ -155,19 +155,26 @@ def dispute_email(conn: sqlite3.Connection, exception_id: str) -> dict[str, str]
     rate = contracted_rate(conn, shipment)
     # The bill's own carrier must answer for it, which is not always the order's carrier.
     carrier, claim = carrier_name(bill["carrier_code"]), money(row["amount_cents"])
+    already_billed_by = "You" if first["carrier_code"] == bill["carrier_code"] else carrier_name(first["carrier_code"])
     reply_by = day_text(config.AS_OF.date() + timedelta(days=config.CARRIER_REPLY_DAYS))
 
-    reason, request = {
+    # A good reply needs different proof in each case.
+    reason, request, proof = {
         "above_contract": (
             f"The amount is above our contracted rate for {shipment.order['service_level']} delivery.",
-            f"please send a credit note for {claim}, or a corrected invoice at the contracted rate"),
+            f"please send a credit note for {claim}, or a corrected invoice at the contracted rate",
+            "a rate change that we signed"),
         "extra_bill": (
-            f"You already billed this order on invoice {first['record_id']}, dated "
+            f"{already_billed_by} already billed this order on invoice {first['record_id']}, dated "
             f"{day_text(date.fromisoformat(first['record_date']))}. We have one delivery on record, so we expected one invoice.",
-            f"please cancel invoice {bill['record_id']} and send a credit note for {claim}"),
+            f"please cancel invoice {bill['record_id']} and send a credit note for {claim}",
+            "a proof of a second delivery"),
         "billed_but_cancelled": (
-            "This order was cancelled, and your tracking does not show a delivery.",
-            f"please cancel invoice {bill['record_id']} and send a credit note for {claim}"),
+            "This order was cancelled, and your tracking does not show a delivery." + (
+                " It does show a collection. If you charge for that, please send us the agreed fee separately."
+                if shipment.events else ""),
+            f"please cancel invoice {bill['record_id']} and send a credit note for {claim}",
+            "a proof of delivery"),
     }[row["rule"]]
     details = [f"Invoice: {bill['record_id']}, dated {day_text(date.fromisoformat(bill['record_date']))}",
                f"Order: {row['order_id']}"]
@@ -180,8 +187,9 @@ def dispute_email(conn: sqlite3.Connection, exception_id: str) -> dict[str, str]
         f"We are disputing {claim} on invoice {bill['record_id']}. {reason}",
         "\n".join(f"- {line}" for line in details),
         f"By {reply_by}, {request}. If you believe the invoice is right, please reply by the same date with the document "
-        "that supports it, such as a signed rate change or a proof of delivery.",
-        "We will hold payment of the disputed amount until this is settled.",
+        f"that supports it, such as {proof}.",
+        "If we have not paid this invoice yet, we will hold the disputed amount until this is settled. If we have already "
+        "paid it, please send the credit to our account.",
         "Thank you for your help.", SIGN_OFF])
     return {"to": f"{carrier} billing team", "subject": f"Dispute of invoice {bill['record_id']} for order {row['order_id']}",
             "body": body}

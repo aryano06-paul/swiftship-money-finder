@@ -22,7 +22,8 @@ def test_every_step_is_saved(built):
     record_action(built, OVERCHARGE, "escalate", "  asked   legal ")
     record_action(built, OVERCHARGE, "approve_dispute")
     record_action(built, OVERCHARGE, "mark_resolved", "credit note received")
-    rows = [tuple(r)[2:] for r in built.execute("SELECT * FROM audit_log ORDER BY id")]
+    rows = [tuple(r) for r in built.execute(
+        "SELECT exception_id, action, old_status, new_status, note FROM audit_log ORDER BY id")]
     assert rows == [(OVERCHARGE, "escalate", "open", "escalated", "asked legal"),
                     (OVERCHARGE, "approve_dispute", "escalated", "dispute_approved", ""),
                     (OVERCHARGE, "mark_resolved", "dispute_approved", "resolved", "credit note received")]

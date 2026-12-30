@@ -37,9 +37,8 @@ class Shipment:
 
     @property
     def delivered_at(self) -> datetime | None:
-        if self.status != "Delivered":
-            return None
-        return min(event_time(e) for e in self.events if e["status"] == "Delivered")
+        """The first delivery. A stray later scan does not undo it (see check_status_conflict)."""
+        return min((event_time(e) for e in self.events if e["status"] == "Delivered"), default=None)
 
     @property
     def promised(self) -> date:
@@ -95,6 +94,11 @@ def load_shipments(conn: sqlite3.Connection) -> dict[str, Shipment]:
         if bill["order_id"] in shipments:
             shipment = shipments[bill["order_id"]]
             (shipment.charges if bill["record_type"] == "carrier_charge" else shipment.claims).append(bill)
+    for shipment in shipments.values():
+        # The original bill is the earliest one from the order's own carrier. A bill from another
+        # carrier must not turn the right carrier's bill into the "extra" one.
+        own = shipment.order["carrier_code"]
+        shipment.charges.sort(key=lambda b: (b["carrier_code"] != own, b["record_date"], b["record_id"]))
     return shipments
 
 
@@ -177,7 +181,7 @@ def check_late(shipment: Shipment) -> ExceptionRow | None:
 # ---- rule 2: packages that went silent -------------------------------------------
 
 def check_stalled(shipment: Shipment) -> ExceptionRow | None:
-    if shipment.cancelled or not shipment.events or shipment.status == "Delivered":
+    if shipment.cancelled or not shipment.events or shipment.delivered_at:
         return None
     last = event_time(shipment.events[-1])
     silent = config.AS_OF - last
@@ -214,7 +218,6 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
     billed_by = carrier_name(bill["carrier_code"])
     inputs = {"bill_id": bill_id, "billed_cents": bill["amount_cents"], "currency": bill["currency"],
               "contracted_usd": str(contracted) if contracted is not None else None}
-    full_bill = [f"Billed: {billed_text}", "Nothing should be owed", f"To claim back: {usd_text(billed)}"]
 
     def overcharge(rule: str, amount: Decimal, problem: str, story: str, steps: list[str], bills: list) -> ExceptionRow:
         return order_exception(shipment, id=f"OVR-{bill_id}", type="billing_overcharge", rule=rule,
@@ -229,15 +232,20 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
 
     if position > 0:
         return overcharge("extra_bill", billed, "Billed twice",
-                          f"{billed_by} already billed this order on {first['record_id']} "
-                          f"({day_text(date.fromisoformat(first['record_date']))}). {bill_id} is an extra bill "
-                          "for the same delivery.", full_bill, [first, bill])
+                          f"{carrier_name(first['carrier_code'])} already billed this order on {first['record_id']} "
+                          f"({day_text(date.fromisoformat(first['record_date']))}). {bill_id} from {billed_by} "
+                          "is an extra bill for the same delivery.",
+                          [f"Billed again: {billed_text}", "Bills expected for one delivery: 1",
+                           f"To claim back: {usd_text(billed)}"], [first, bill])
     if shipment.cancelled:
-        if shipment.status == "Delivered":
+        if shipment.delivered_at:
             return None   # it was delivered after all, so check_status_conflict sends it to review
-        return overcharge("billed_but_cancelled", billed, "Billed, but cancelled",
-                          f"The order was cancelled and never delivered, but {billed_by} still sent {bill_id}.",
-                          full_bill, [bill])
+        story = f"The order was cancelled and never delivered, but {billed_by} still sent {bill_id}."
+        if shipment.events:
+            story += (f" Tracking shows {billed_by} did collect the package on {time_text(event_time(shipment.events[0]))}, "
+                      "so they may ask for a collection fee.")
+        return overcharge("billed_but_cancelled", billed, "Billed, but cancelled", story,
+                          [f"Billed: {billed_text}", "Deliveries made: 0", f"To claim back: {usd_text(billed)}"], [bill])
     if contracted is None:
         return review("no_contracted_rate", "No agreed price found",
                       f"We cannot check {bill_id} because no contracted rate matches this order's carrier "
@@ -287,11 +295,16 @@ def check_claim(shipment: Shipment, claim: sqlite3.Row) -> ExceptionRow | None:
 def check_status_conflict(shipment: Shipment) -> ExceptionRow | None:
     """The order file and the tracking feed tell opposite stories."""
     order = shipment.order
-    if shipment.cancelled and shipment.status == "Delivered":
+    if shipment.cancelled and shipment.delivered_at:
         rule, problem = "cancelled_but_delivered", "Cancelled, but delivered"
         story = (f"The order file says Cancelled, but tracking says it was delivered {time_text(shipment.delivered_at)}. "
                  "Any carrier bill may be fair, so we do not claim it.")
-    elif order["status"] == "Complete" and shipment.events and shipment.status != "Delivered":
+    elif shipment.delivered_at and shipment.status != "Delivered":
+        last = event_time(shipment.events[-1])
+        rule, problem = "update_after_delivery", "Moving after delivery"
+        story = (f"Tracking says it was delivered {time_text(shipment.delivered_at)}, but a later update says "
+                 f"'{status_words(shipment.status)}' on {time_text(last)}. We count it as delivered.")
+    elif order["status"] == "Complete" and shipment.events and not shipment.delivered_at:
         last = event_time(shipment.events[-1])
         rule, problem = "complete_but_not_delivered", "Complete, but not delivered"
         story = (f"The order file says Complete, but the last tracking update was '{status_words(shipment.status)}' "
@@ -299,7 +312,7 @@ def check_status_conflict(shipment: Shipment) -> ExceptionRow | None:
     else:
         return None
     return order_exception(
-        shipment, id=f"ORP-{order['order_id']}", type="orphan_or_conflict", rule=rule, amount_cents=0,
+        shipment, id=f"CNF-{order['order_id']}", type="orphan_or_conflict", rule=rule, amount_cents=0,
         money_group="review", problem=problem, explanation=story,
         calculation=["No dollar figure until someone checks which record is right"],
         inputs={"order_status": order["status"], "tracking_status": shipment.status},
@@ -346,7 +359,7 @@ def find_orphans(conn: sqlite3.Connection) -> list[ExceptionRow]:
         carrier = events[-1]["carrier_code"]
         count = "1 tracking update" if len(events) == 1 else f"{len(events)} tracking updates"
         found.append(ExceptionRow(
-            id=f"ORP-{order_id}", type="orphan_or_conflict", rule="tracking_without_order", order_id=order_id,
+            id=f"TRK-{order_id}", type="orphan_or_conflict", rule="tracking_without_order", order_id=order_id,
             carrier_code=carrier, tier=None, amount_cents=0, money_group="review", problem="Tracking with no order",
             explanation=f"{carrier_name(carrier)} sent {count} for this order. " + no_order(order_id),
             calculation=["No dollar figure: tracking alone does not cost money"], inputs={"events": len(events)},

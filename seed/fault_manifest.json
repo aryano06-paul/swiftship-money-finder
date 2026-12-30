@@ -454,13 +454,13 @@
       "fault": "unreadable: event after as-of time",
       "file": "tracking_events.jsonl",
       "record_id": "EV-59002",
-      "expected": "event_time \"2027-01-04T10:00:00Z\" is after the as-of time"
+      "expected": "event_time \"2027-01-04T10:00:00Z\" is in the future"
     },
     {
       "fault": "unreadable: broken JSON",
       "file": "tracking_events.jsonl",
       "record_id": "",
-      "expected": "the line is not valid JSON"
+      "expected": "the line is damaged: it is not valid JSON"
     },
     {
       "fault": "unreadable: amount is not a number",
@@ -476,6 +476,18 @@
     }
   ],
   "expected_exceptions": [
+    {
+      "id": "CNF-ORD-1005",
+      "type": "orphan_or_conflict",
+      "rule": "complete_but_not_delivered",
+      "order_id": "ORD-1005"
+    },
+    {
+      "id": "CNF-ORD-1029",
+      "type": "orphan_or_conflict",
+      "rule": "cancelled_but_delivered",
+      "order_id": "ORD-1029"
+    },
     {
       "id": "ORP-CLM-7003",
       "type": "orphan_or_conflict",
@@ -529,30 +541,6 @@
       "type": "orphan_or_conflict",
       "rule": "charge_without_order",
       "order_id": "ORD-9148"
-    },
-    {
-      "id": "ORP-ORD-1005",
-      "type": "orphan_or_conflict",
-      "rule": "complete_but_not_delivered",
-      "order_id": "ORD-1005"
-    },
-    {
-      "id": "ORP-ORD-1029",
-      "type": "orphan_or_conflict",
-      "rule": "cancelled_but_delivered",
-      "order_id": "ORD-1029"
-    },
-    {
-      "id": "ORP-ORD-9201",
-      "type": "orphan_or_conflict",
-      "rule": "tracking_without_order",
-      "order_id": "ORD-9201"
-    },
-    {
-      "id": "ORP-ORD-9214",
-      "type": "orphan_or_conflict",
-      "rule": "tracking_without_order",
-      "order_id": "ORD-9214"
     },
     {
       "id": "OVR-INV-3003",
@@ -727,6 +715,18 @@
       "type": "stalled_shipment",
       "rule": "stalled",
       "order_id": "ORD-1059"
+    },
+    {
+      "id": "TRK-ORD-9201",
+      "type": "orphan_or_conflict",
+      "rule": "tracking_without_order",
+      "order_id": "ORD-9201"
+    },
+    {
+      "id": "TRK-ORD-9214",
+      "type": "orphan_or_conflict",
+      "rule": "tracking_without_order",
+      "order_id": "ORD-9214"
     }
   ],
   "final_status": {

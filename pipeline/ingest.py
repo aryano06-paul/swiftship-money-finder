@@ -123,7 +123,9 @@ def read_csv_line(line: str) -> list[str]:
     """Each physical line is one record, so a stray quote cannot swallow the next rows."""
     try:
         return next(csv.reader([line], strict=True))
-    except csv.Error:
+    except csv.Error as error:
+        if "field limit" in str(error):
+            raise RecordError("whole line", "a value on the line is far too long") from None
         raise RecordError("whole line", "the line has a broken quote, so its columns cannot be told apart") from None
 
 
@@ -139,6 +141,13 @@ def known_names(names: list[str], feed: Feed) -> tuple[list[str], list[str]]:
             notes.append(f'column "{name}" is not one we know')
         result.append(name)
     return result, notes
+
+
+def check_no_repeats(names: list[str], word: str) -> None:
+    """With two columns of the same name we cannot know which one is right."""
+    for name in names:
+        if names.count(name) > 1:
+            raise RecordError(name, f'there are two {word}s for "{name}", so we cannot tell which one is right')
 
 
 def header_notes(feed: Feed, header: str | None) -> list[str]:
@@ -162,23 +171,30 @@ def parse_line(feed: Feed, header: str | None, line: str) -> dict:
             unknown = [f'"{name}"' for name in names if name not in feed.columns]
             hint = f". It has a column we do not know: {', '.join(unknown)}" if unknown else ""
             raise RecordError(missing[0], f'the file has no "{missing[0]}" column{hint}')
+        check_no_repeats(names, "column")
         values = read_csv_line(line)
         if len(values) != len(names):
             raise RecordError("whole line", f"the line has {len(values)} columns but the file has {len(names)}")
+        if known_names(values, feed)[0] == names:
+            raise RecordError("whole line", "the line repeats the column names and holds no data")
         return dict(zip(names, values))
     try:
-        row = json.loads(line)
-    except (json.JSONDecodeError, RecursionError):
-        raise RecordError("whole line", "the line is not valid JSON") from None
-    if not isinstance(row, dict):
+        # Pairs, not a dict: a dict would silently keep only the last of two fields with the same name.
+        row = json.loads(line, object_pairs_hook=lambda pairs: pairs)
+    except (ValueError, RecursionError):
+        raise RecordError("whole line", "the line is damaged: it is not valid JSON") from None
+    if not line.lstrip().startswith("{"):
         raise RecordError("whole line", "the line is valid JSON but not a record with named fields")
-    names, _ = known_names(list(row), feed)
-    return dict(zip(names, row.values()))
+    names, _ = known_names([name for name, _ in row], feed)
+    check_no_repeats(names, "field")
+    return dict(zip(names, (value for _, value in row)))
 
 
 def split_file(feed: Feed, text: str) -> tuple[str | None, Iterator[tuple[int, str]]]:
     """Return the CSV header (or None) and the numbered data lines. Blank lines are not records."""
-    lines = [(number, line.rstrip("\r")) for number, line in enumerate(text.split("\n"), start=1)]
+    # Windows, Linux and old Mac files end their lines differently.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = list(enumerate(text.split("\n"), start=1))
     lines = [(number, line) for number, line in lines if line.strip()]
     if is_csv(feed):
         header = lines[0][1] if lines else ""
@@ -198,7 +214,8 @@ def sha256(text: str) -> str:
 # ---- storing ----------------------------------------------------------------
 
 def save_raw(conn: sqlite3.Connection, source: str, number: int, header: str | None, line: str) -> int:
-    where = (source, number, sha256(line))
+    # The column names are part of the identity: the same line under a corrected header is new.
+    where = (source, number, sha256(f"{header or ''}\n{line}"))
     conn.execute(
         "INSERT OR IGNORE INTO raw_records (source_file, line_number, content_hash, header, content, arrived_at) "
         "VALUES (?, ?, ?, ?, ?, ?)", (*where, header, line, now_text()))
@@ -227,15 +244,26 @@ def store_clean(conn: sqlite3.Connection, feed: Feed, clean: dict, raw_id: int) 
 
 def try_line(conn: sqlite3.Connection, feed: Feed, header: str | None, line: str, raw_id: int) -> str:
     """The one path every record takes. Raises RecordError if it must be set aside."""
-    return store_clean(conn, feed, feed.clean(parse_line(feed, header, line)), raw_id)
+    try:
+        clean = feed.clean(parse_line(feed, header, line))
+    except RecordError:
+        raise
+    except Exception as error:   # a surprise in one record must never stop the whole file
+        raise RecordError("whole line", f"the record could not be read ({type(error).__name__})") from error
+    return store_clean(conn, feed, clean, raw_id)
 
 
 def visible_key(feed: Feed, header: str | None, line: str) -> str | None:
     """The record's own ID, if we can still see it in an unreadable record."""
     try:
-        value = parse_line(feed, header, line).get(feed.key)
-        return parse_id(feed.key, value)
-    except RecordError:
+        if is_csv(feed):
+            names, _ = known_names(read_csv_line(header or ""), feed)
+            value = dict(zip(names, read_csv_line(line))).get(feed.key)
+        else:
+            value = parse_line(feed, header, line).get(feed.key)
+        visible = "".join(char for char in str(value or "") if char.isprintable())
+        return parse_id(feed.key, visible)
+    except Exception:   # this is only a label, so any problem simply means "no label"
         return None
 
 
@@ -249,6 +277,13 @@ def set_aside(conn: sqlite3.Connection, source: str, number: int, line: str, key
     return "quarantined" if added else "skipped"
 
 
+def resolve_earlier_failures(conn: sqlite3.Connection, feed: Feed, key: str | None) -> None:
+    """A good version of this record arrived, so its earlier unreadable version needs no more work."""
+    conn.execute("UPDATE quarantine SET status = 'resolved', resolution = 'A readable version of this record arrived later.' "
+                 "WHERE status = 'open' AND record_key = ? AND field <> ? AND source_file LIKE ?",
+                 (key, feed.key, f"%{feed.file_name}"))
+
+
 def load_text(conn: sqlite3.Connection, kind: str, text: str, source: str | None = None) -> LoadResult:
     """Load one whole file in one transaction, so a crash cannot leave it half-loaded."""
     feed = FEEDS[kind]
@@ -260,6 +295,8 @@ def load_text(conn: sqlite3.Connection, kind: str, text: str, source: str | None
             raw_id = save_raw(conn, result.source_file, number, header, line)
             try:
                 outcome = try_line(conn, feed, header, line, raw_id)
+                if outcome == "loaded":
+                    resolve_earlier_failures(conn, feed, visible_key(feed, header, line))
             except RecordError as error:
                 outcome = set_aside(conn, result.source_file, number, line, visible_key(feed, header, line), error, raw_id)
             result.read += 1
@@ -274,6 +311,9 @@ def load_text(conn: sqlite3.Connection, kind: str, text: str, source: str | None
 
 def load_folder(conn: sqlite3.Connection, folder: Path) -> list[LoadResult]:
     """Load the four files. Bytes that are not UTF-8 are marked, not fatal."""
+    missing = [feed.file_name for feed in FEEDS.values() if not (folder / feed.file_name).is_file()]
+    if missing:   # check first, so we never compare half of the systems
+        raise FileNotFoundError(f"Nothing was loaded, because these files are missing in {folder}: {', '.join(missing)}")
     results = []
     for kind, feed in FEEDS.items():
         text = (folder / feed.file_name).read_bytes().decode("utf-8-sig", errors="replace")

@@ -5,7 +5,8 @@ import sqlite3
 from datetime import date
 
 from pipeline.audit import STATUS_NAMES, allowed_actions, current_status, history
-from pipeline.normalize import day_text, money, time_text, to_usd, usd_text
+from pipeline.ingest import read_csv_line
+from pipeline.normalize import RecordError, day_text, money, time_text, to_usd, usd_text
 from pipeline.reconcile import carrier_name, event_order, event_time, status_words
 
 RAW_TABLES = {"orders": "order_id", "tracking_events": "event_id", "billing_records": "record_id"}
@@ -39,11 +40,12 @@ def comparison(order: sqlite3.Row | None, events: list, bills: list, rate_cents:
     charges = [b for b in bills if b["record_type"] == "carrier_charge"]
     missing = "No matching order"
     status = events[-1]["status"] if events else None
-    delivered = [event_time(e) for e in events if e["status"] == "Delivered"] if status == "Delivered" else []
+    delivered = [event_time(e) for e in events if e["status"] == "Delivered"]
     late = bool(rules & {"late_delivered", "late_not_delivered"})
     billed = ", ".join(usd_text(to_usd(b["amount_cents"], b["currency"])) for b in charges)
     billing_problem = bool(rules & {"extra_bill", "billed_but_cancelled", "above_contract", "charge_without_order"})
-    status_problem = bool(rules & {"cancelled_but_delivered", "complete_but_not_delivered", "stalled", "tracking_without_order"})
+    status_problem = bool(rules & {"cancelled_but_delivered", "complete_but_not_delivered", "update_after_delivery", "stalled",
+                                  "tracking_without_order"})
     return [
         {"label": "Delivery",
          "order": cell(short_day(date.fromisoformat(order["promised_date"])) if order else missing, order is None),
@@ -113,10 +115,23 @@ def order_detail(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
 def quarantine_list(conn: sqlite3.Connection) -> list[dict]:
     """Every record set aside, open ones first, with the latest attempt to fix it."""
     rows = conn.execute("""
-        SELECT q.id, q.source_file, q.line_number, q.record_key, q.field, q.reason, q.content, q.status, r.header,
+        SELECT q.id, q.source_file, q.line_number, q.record_key, q.field, q.reason, q.content, q.status, q.resolution, r.header,
                last.outcome AS last_outcome, last.reason AS last_reason, edited.content AS last_content
         FROM quarantine q JOIN raw_records r ON r.id = q.raw_id
         LEFT JOIN replays last ON last.id = (SELECT MAX(id) FROM replays WHERE quarantine_id = q.id)
         LEFT JOIN raw_records edited ON edited.id = last.raw_id
         ORDER BY q.status, q.source_file, q.line_number""")
-    return [dict(row) for row in rows]
+    return [{**dict(row), "fields": record_fields(row["header"], row["last_content"] or row["content"])} for row in rows]
+
+
+def record_fields(header: str | None, line: str) -> list[list[str]] | None:
+    """Split a record into [name, value] pairs for the form. None if it is too damaged to split."""
+    try:
+        if header is not None:
+            names, values = read_csv_line(header), read_csv_line(line)
+            return [list(pair) for pair in zip(names, values)] if len(names) == len(values) else None
+        pairs = json.loads(line, object_pairs_hook=list)
+        simple = line.lstrip().startswith("{") and all(isinstance(value, str) for _, value in pairs)
+        return [list(pair) for pair in pairs] if simple else None
+    except (RecordError, ValueError, RecursionError):
+        return None

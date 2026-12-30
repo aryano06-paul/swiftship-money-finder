@@ -8,7 +8,7 @@ import sqlite3
 
 import config
 from pipeline.db import transaction
-from pipeline.ingest import FEEDS, Feed, now_text, repair_carriers, save_raw, try_line
+from pipeline.ingest import FEEDS, Feed, now_text, repair_carriers, save_raw, try_line, visible_key
 from pipeline.normalize import RecordError
 from pipeline.reconcile import rebuild_exceptions
 
@@ -37,7 +37,16 @@ def one_line(text: str, name: str) -> str:
         raise DemoError(f"{name} is empty")
     if len(text) > config.MAX_RECORD_LENGTH:
         raise DemoError(f"{name} is longer than {config.MAX_RECORD_LENGTH} characters")
+    if not text.isprintable():
+        raise DemoError(f"{name} contains an invisible character")
     return text
+
+
+def check_same_record(feed: Feed, original: sqlite3.Row, new_key: str | None) -> None:
+    """A fix must fix THIS record. The ID may only change when the ID itself was the problem."""
+    old_key = original["record_key"]
+    if old_key and new_key != old_key and original["field"] != feed.key:
+        raise RecordError(feed.key, f"this record is {old_key}, and the fixed version must keep that {feed.key}")
 
 
 def replay_record(conn: sqlite3.Connection, quarantine_id: int, content: str, header: str | None = None) -> dict:
@@ -61,10 +70,15 @@ def replay_record(conn: sqlite3.Connection, quarantine_id: int, content: str, he
         before = total_cents(conn)
         feed = feed_for(row["source_file"])
         raw_id = save_raw(conn, f"fix of set-aside record {quarantine_id}: {feed.file_name}", attempts + 1, header, content)
+        new_key = visible_key(feed, header, content)
         try:
+            check_same_record(feed, row, new_key)
             outcome = try_line(conn, feed, header, content, raw_id)
+            if outcome == "skipped" and row["record_key"] and new_key != row["record_key"]:
+                raise RecordError(feed.key, f"this is a copy of {new_key}, which is already loaded, so it does not "
+                                            f"fix {row['record_key']}")
             reason = "The record was loaded." if outcome == "loaded" else "It now matches a record we already had."
-            conn.execute("UPDATE quarantine SET status = 'resolved' WHERE id = ?", (quarantine_id,))
+            conn.execute("UPDATE quarantine SET status = 'resolved', resolution = ? WHERE id = ?", (reason, quarantine_id))
             repair_carriers(conn)
             rebuild_exceptions(conn)
         except RecordError as error:

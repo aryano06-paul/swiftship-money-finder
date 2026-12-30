@@ -89,7 +89,7 @@ function drawTop(summary, filters) {
   byId("total-label").textContent = `${filtered ? `At risk for ${names.join(", ")}` : "Total at risk"}, ${summary.period} (sample data)`;
   byId("total").textContent = money(summary.total_cents);
   const groups = [
-    ["Already lost", "lost", "late penalties"],
+    ["Already lost", "lost", "late penalties so far"],
     ["Can claim back", "claim_back", "from carriers"],
     ["Can still prevent", "prevent", "stuck packages, claims"],
   ];
@@ -97,8 +97,9 @@ function drawTop(summary, filters) {
     el("dt", {}, title), el("dd", {}, money(summary.by_group[key].amount_cents), el("div", { class: "quiet" }, note)))));
   byId("estimate").textContent = filtered
     ? `This is part of the ${money(state.everything.total_cents)} total. Clear the filters to see all of it.`
-    : `You estimated ${money(summary.estimate_cents).replace(".00", "")} a month. We can trace ${money(summary.total_cents)} ` +
-      `(${summary.traced_percent}%) in these records. Manual spreadsheet time is not counted.`;
+    : `You estimated ${money(summary.estimate_cents).replace(".00", "")} a month. These records show ${money(summary.total_cents)} at risk, ` +
+      `which is ${summary.traced_percent}% of that. Manual spreadsheet time is not counted. ` +
+      `${money(summary.assumed_cents)} of it uses penalty and risk rates we assumed, so please check your contracts.`;
 }
 
 /** Open and resolved money side by side, once anyone has decided anything. */
@@ -121,10 +122,16 @@ function drawCards(summary, filters) {
   byId("cards").replaceChildren(...Object.entries(summary.by_type).map(([type, part]) => {
     const hiddenByFilter = filters.type && filters.type !== type;
     const highlight = biggest > 0 && part.amount_cents === biggest;
-    return el("article", { class: highlight ? "card biggest" : "card" },
-      el("h2", {}, TYPE_NAMES[type]),
-      el("p", { class: "value" }, money(part.amount_cents)),
-      el("p", { class: "quiet" }, hiddenByFilter ? "Hidden by your filter" : notes[type](part.count)));
+    // Each card is also a button that shows only its own problems.
+    return el("button", {
+      type: "button", class: highlight ? "card biggest" : "card", "aria-pressed": String(filters.type === type),
+      onclick: () => {
+        byId("filters").elements.type.value = filters.type === type ? "" : type;
+        refresh();
+      },
+    }, el("span", { class: "card-title" }, TYPE_NAMES[type]),
+      el("span", { class: "value" }, hiddenByFilter ? "Hidden" : money(part.amount_cents)),
+      el("span", { class: "quiet" }, hiddenByFilter ? "by your filter" : notes[type](part.count)));
   }));
 }
 
@@ -210,6 +217,7 @@ async function select(group, byPerson = false) {
     const detail = await api(`/api/exceptions/${encodeURIComponent(group.id)}`);
     if (state.selected !== group.order_id) return; // the person already chose another row
     drawPanel(detail);
+    panel.scrollTop = 0;
   } catch (error) {
     panel.replaceChildren(el("h2", {}, group.order_id), el("p", { role: "alert" }, error.message));
   }
@@ -381,27 +389,56 @@ function quarantineRecord(record) {
 
 /** Both versions stay visible: the original above, the edited one here. */
 function resolvedNote(record) {
-  return el("div", {}, el("p", {}, `Fixed. ${record.last_reason} The edited version:`), el("pre", {}, record.last_content));
+  return el("div", {}, el("p", {}, `Fixed. ${record.resolution}${record.last_content ? " The edited version:" : ""}`),
+    record.last_content ? el("pre", {}, record.last_content) : null);
 }
 
-/** Edit the record and send it back through the same intake code. */
-function fixForm(record) {
-  const field = (label, value) => {
-    const box = el("textarea", { rows: "3", maxlength: "2000", spellcheck: "false" });
+/** Put a value back into a CSV line, with quotes where they are needed. */
+const csvValue = (text) => (/[",]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+
+/** One box per field when the record can be split, otherwise the whole line. */
+function recordInputs(record) {
+  const labelled = (label, box, value) => {
     box.value = value;
-    return { box, label: el("label", {}, label, box) };
+    return el("label", {}, label, box);
   };
-  const header = record.header ? field("Column names", record.header) : null;
-  const content = field("Record", record.last_content || record.content);
+  const area = () => el("textarea", { rows: "3", maxlength: "2000", spellcheck: "false" });
+  if (!record.fields) {
+    const content = area();
+    const header = record.header ? area() : null;
+    return {
+      labels: [header && labelled("Column names", header, record.header),
+        labelled("Record", content, record.last_content || record.content)],
+      read: () => ({ content: content.value, header: header ? header.value : null }),
+    };
+  }
+  const isCsv = record.header !== null;
+  // When a column is not one we know, its name is what needs fixing.
+  const nameIsWrong = record.reason.startsWith("the file has no");
+  const header = nameIsWrong ? area() : null;
+  const boxes = record.fields.map(() => el("input", { type: "text", maxlength: "300", spellcheck: "false" }));
+  return {
+    labels: [header && labelled("Column names", header, record.header),
+      el("div", { class: "fields" }, ...record.fields.map(([name, value], index) => labelled(name, boxes[index], value)))],
+    read: () => ({
+      content: isCsv ? boxes.map((box) => csvValue(box.value)).join(",")
+        : JSON.stringify(Object.fromEntries(record.fields.map(([name], index) => [name, boxes[index].value]))),
+      header: header ? header.value : record.header,
+    }),
+  };
+}
+
+/** Edit the record and send it back through the same checks. */
+function fixForm(record) {
+  const inputs = recordInputs(record);
   const result = el("p", { role: "status" }, record.last_reason ? `Last try did not work: ${record.last_reason}` : "");
   const send = el("button", { type: "submit", class: "primary" }, "Replay this record");
-  const form = el("form", { class: "fix", hidden: true }, header && header.label, content.label, send);
+  const form = el("form", { class: "fix", hidden: true }, ...inputs.labels.filter(Boolean), send);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     send.disabled = true;
     try {
-      const answer = await post(`/api/quarantine/${record.id}/replay`,
-        { content: content.box.value, header: header ? header.box.value : null });
+      const answer = await post(`/api/quarantine/${record.id}/replay`, inputs.read());
       if (answer.outcome === "failed") {
         result.textContent = `Still not usable: ${answer.reason}`;
       } else {
@@ -532,8 +569,9 @@ function drawCarrierOptions(summary, chosen) {
 }
 
 function drawFooter(summary) {
-  byId("footer").textContent = `Sample data for ${summary.period}, as of ${summary.as_of_text}. The companies are invented. ` +
-    "Penalty rates, the price tolerance and exchange rates are our assumptions, listed in the project README.";
+  byId("footer").replaceChildren(`Sample data for ${summary.period}, as of ${summary.as_of_text}. The companies are invented. ` +
+    "Penalty rates, the price tolerance and exchange rates are our assumptions. ",
+  el("a", { href: "https://github.com/aryano06-paul/swiftship-money-finder#assumptions" }, "See the full list"));
 }
 
 byId("filters").addEventListener("change", () => { state.showAll = false; refresh(); });

@@ -30,7 +30,11 @@ def build(conn: sqlite3.Connection, folder: Path = config.SEED_DIR) -> list[inge
 def main() -> None:
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else config.DEFAULT_DB
     conn = db.connect(path)
-    for r in build(conn):
+    try:
+        results = build(conn)
+    except FileNotFoundError as error:
+        sys.exit(str(error))
+    for r in results:
         print(f"{r.source_file:24} read {r.read:4}  loaded {r.loaded:4}  skipped {r.skipped:4}  set aside {r.quarantined:3}")
     summary = summarize(conn)
     print(f"\nTotal at risk: {money(summary['total_cents'])} in {summary['exception_count']} exceptions")

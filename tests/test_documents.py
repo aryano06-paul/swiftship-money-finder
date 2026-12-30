@@ -64,6 +64,12 @@ def test_handover_style_text(built):
     assert check_text(built, "We save $9,999.\n", plan_dates_allowed=True) != []
 
 
+def test_true_subtotals_are_accepted(built):
+    text = "Bills with no order are $583.00.\nORD-1025 puts $420.50 at risk.\n"
+    assert check_text(built, text) == []
+    assert check_text(built, text.replace("583", "584").replace("420.50", "420.60")) != []
+
+
 def test_command_line_exits_with_an_error(tmp_path):
     bad = tmp_path / "diagnosis.md"
     bad.write_text(read("diagnosis.md").replace("$948.00", "$1.00"), encoding="utf-8")
