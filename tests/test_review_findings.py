@@ -169,7 +169,7 @@ def test_a_wrong_carriers_bill_does_not_make_the_right_one_extra(empty):
     refresh(empty)
     assert [row[0] for row in empty.execute("SELECT id FROM exceptions")] == ["OVR-INV-1"]
     email = dispute_email(empty, "OVR-INV-1")
-    assert email["to"].startswith("Quickhaul") and "given to a different carrier" in email["body"]
+    assert email["to"].startswith("Quickhaul") and "already have another invoice" in email["body"]
     # One carrier must not learn another's name or invoice number from us.
     assert "Northline" not in email["body"] and "INV-2" not in email["body"]
 
@@ -310,3 +310,39 @@ def test_an_unreadable_byte_must_be_typed_again(empty):
     text = empty.execute("SELECT content FROM quarantine").fetchone()[0]
     assert "still there" in replay_record(empty, 1, text)["reason"]
     assert replay_record(empty, 1, text.replace("\\xe9", "\u00e9"))["outcome"] == "loaded"
+
+
+CARRIERS = {"NORTHLINE": "Northline", "QUICKHAUL": "Quickhaul", "": None}
+
+
+@pytest.mark.parametrize("own", CARRIERS)
+@pytest.mark.parametrize("tracker", CARRIERS)
+@pytest.mark.parametrize("first", CARRIERS)
+@pytest.mark.parametrize("second", CARRIERS)
+@pytest.mark.parametrize("status", ["Complete", "Cancelled"])
+def test_no_text_claims_what_the_records_do_not_show(empty, own, tracker, first, second, status):
+    """Every mix of order, tracking and bill carrier, including missing codes."""
+    from pipeline.diagnose import customer_email, diagnosis
+    load(empty, [order(carrier=own, status=status), order("ORD-2", carrier=own, promised="2026-12-27", status="Shipped")],
+         [event("EV-1", "PickedUp", "2026-12-06T10:00:00Z", carrier=tracker),
+          event("EV-2", "InTransit", "2026-12-29T10:00:00Z", order_id="ORD-2", carrier=tracker)],
+         [bill("INV-1", "250.00", carrier=first), bill("INV-2", "250.00", carrier=second, day="2026-12-09")])
+    refresh(empty)
+    for row in empty.execute("SELECT id, inputs FROM exceptions WHERE type = 'billing_overcharge'").fetchall():
+        invoice = json.loads(row["inputs"])["bill_id"]
+        sender, other = (first, second) if invoice == "INV-1" else (second, first)
+        text = " ".join(dispute_email(empty, row["id"]).values())
+        for code, name in CARRIERS.items():
+            if name and code != sender:
+                assert name not in text          # nothing about another carrier
+        if "You already billed" in text:
+            assert sender == other != ""
+        if "you collected" in text:
+            assert sender == tracker != ""
+        if "Contracted rate:" in text:
+            assert sender != ""
+    customer, story = customer_email(empty)["body"], diagnosis(empty)
+    assert "nknown carrier" not in customer
+    for section in story.split("## ")[1:]:
+        if section.startswith(("1. ORD-1:", "2. ORD-1:", "3. ORD-1:")) and "billed" in section.split("\n")[0]:
+            assert "billing is not part of this problem" not in section

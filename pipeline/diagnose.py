@@ -23,6 +23,11 @@ from pipeline.summary import late_rates
 SIGN_OFF = "Kind regards,\nSwiftShip Operations Team"
 
 
+def spoken_name(code: str) -> str:
+    """'Northline', or 'the carrier' when we do not know which one it is."""
+    return "the carrier" if code == "UNKNOWN" else carrier_name(code)
+
+
 def contracted_rate(conn: sqlite3.Connection, shipment: Shipment) -> Decimal | None:
     row = conn.execute("SELECT rate_cents FROM rate_card WHERE carrier_code = ? AND service_level = ?",
                        (shipment.order["carrier_code"], shipment.order["service_level"])).fetchone()
@@ -40,18 +45,22 @@ def duration_text(gap: timedelta) -> str:
 def billing_facts(conn: sqlite3.Connection, shipment: Shipment) -> str:
     """Always show invoiced against contracted, even when they match."""
     rate = contracted_rate(conn, shipment)
+    disputed = conn.execute("SELECT COUNT(*) FROM exceptions WHERE order_id = ? AND type = 'billing_overcharge'",
+                            (shipment.order["order_id"],)).fetchone()[0]
     if not shipment.charges:
         return "No carrier invoice has arrived for this order yet."
     lines = []
     for bill in shipment.charges:
         text = f"{bill['record_id']} is for {amount_in_usd(bill['amount_cents'], bill['currency'])}."
-        if rate is None:
+        if bill["carrier_code"] != shipment.order["carrier_code"]:
+            text += " It does not name the order's carrier, so no contracted rate applies."
+        elif rate is None:
             text += " We found no contracted rate to compare it with."
         else:
             difference = to_usd(bill["amount_cents"], bill["currency"]) - rate
             text += f" The contracted rate is {usd_text(rate)}."
             if difference == 0:
-                text += " They match, so billing is not part of this problem."
+                text += " They match." if disputed else " They match, so billing is not part of this problem."
             elif difference > 0:
                 text += f" The invoice is {usd_text(difference)} higher."
             else:
@@ -68,7 +77,7 @@ def longest_gap(shipment: Shipment) -> tuple[timedelta, sqlite3.Row, sqlite3.Row
 
 
 def proven_facts(conn: sqlite3.Connection, shipment: Shipment) -> list[str]:
-    order, carrier = shipment.order, carrier_name(shipment.order["carrier_code"])
+    order, carrier = shipment.order, spoken_name(shipment.order["carrier_code"])
     facts = [f"{order['customer_name']} was promised delivery by the end of {day_text(shipment.promised)}."]
     facts += [f"Tracking says \"{status_words(e['status'])}\" on {time_text(event_time(e))}." for e in shipment.events]
     if gap := longest_gap(shipment):
@@ -77,7 +86,7 @@ def proven_facts(conn: sqlite3.Connection, shipment: Shipment) -> list[str]:
                      f"\"{status_words(before['status'])}\" and \"{status_words(after['status'])}\".")
     facts.append(billing_facts(conn, shipment))
     rate = late_rates(conn)["by_carrier"].get(order["carrier_code"])
-    if rate:
+    if rate and order["carrier_code"] != "UNKNOWN":
         facts.append(f"{carrier} was late on {rate['late']} of {rate['orders']} orders this month.")
     return facts
 
@@ -86,7 +95,7 @@ def likely_cause(shipment: Shipment) -> str:
     """Reasoning, clearly labelled. The feeds never give a reason, so neither do we."""
     if not shipment.events:
         return "We have no tracking for this order, so we cannot say where it went wrong."
-    carrier = carrier_name(shipment.events[0]["carrier_code"])   # whoever really moved the package
+    carrier = spoken_name(shipment.events[0]["carrier_code"])   # whoever really moved the package
     picked_up = event_time(shipment.events[0]).date()
     if shipment.days_late and picked_up >= shipment.promised:
         return (f"The package probably started too late to arrive on time: {carrier} only collected it on "
@@ -102,7 +111,7 @@ def likely_cause(shipment: Shipment) -> str:
 
 
 def next_step(row: sqlite3.Row, shipment: Shipment | None) -> str:
-    carrier = carrier_name(row["carrier_code"])
+    carrier = spoken_name(row["carrier_code"])
     if row["type"] == "sla_breach" and shipment and not shipment.delivered_at:
         return (f"Call {carrier} today, get a confirmed delivery date and tell the customer. The penalty grows "
                 "each day until it reaches the cap.")
@@ -112,7 +121,7 @@ def next_step(row: sqlite3.Row, shipment: Shipment | None) -> str:
     if row["type"] == "stalled_shipment":
         return f"Call {carrier} today and ask where the package is, while there is still time to deliver it."
     if row["type"] == "billing_overcharge":
-        return f"Send {carrier} the dispute email and hold the payment until they reply."
+        return "Send the dispute email and hold the payment until the carrier replies."
     return "Hold the payment until someone finds the matching order or confirms there is none."
 
 
@@ -154,13 +163,13 @@ def dispute_email(conn: sqlite3.Connection, exception_id: str) -> dict[str, str]
     first = shipment.charges[0]
     rate = contracted_rate(conn, shipment)
     # The bill's own carrier must answer for it, which is not always the order's carrier.
-    carrier, claim = carrier_name(bill["carrier_code"]), money(row["amount_cents"])
+    carrier, claim = spoken_name(bill["carrier_code"]), money(row["amount_cents"])
     team = "billing team" if bill["carrier_code"] == "UNKNOWN" else f"{carrier} billing team"
-    if first["carrier_code"] == bill["carrier_code"]:
+    if first["carrier_code"] == bill["carrier_code"] != "UNKNOWN":
         already_billed = (f"You already billed this order on invoice {first['record_id']}, dated "
                           f"{day_text(date.fromisoformat(first['record_date']))}. We expect one invoice for each order.")
     else:   # no names or invoice numbers of one carrier in an email to another
-        already_billed = "This order was given to a different carrier, which has already billed us for it."
+        already_billed = "We already have another invoice for this order, and we expect only one."
     reply_by = day_text(config.AS_OF.date() + timedelta(days=config.CARRIER_REPLY_DAYS))
 
     # A good reply needs different proof in each case.
@@ -176,7 +185,7 @@ def dispute_email(conn: sqlite3.Connection, exception_id: str) -> dict[str, str]
         "billed_but_cancelled": (
             "This order was cancelled, and our tracking records show no delivery." + (
                 " They do show that you collected the package. If you charge for that, please send us the agreed fee separately."
-                if shipment.events and shipment.events[0]["carrier_code"] == bill["carrier_code"] else ""),
+                if shipment.events and shipment.events[0]["carrier_code"] == bill["carrier_code"] != "UNKNOWN" else ""),
             f"please cancel invoice {bill['record_id']} and send a credit note for {claim}",
             "proof of delivery"),
     }[row["rule"]]
@@ -211,7 +220,7 @@ def customer_email(conn: sqlite3.Connection) -> dict[str, str]:
     if row is None:
         raise LookupError("no order is late, so there is nothing to apologise for")
     shipment = load_shipments(conn)[row["order_id"]]
-    order, carrier = shipment.order, carrier_name(row["carrier_code"])
+    order, carrier = shipment.order, spoken_name(row["carrier_code"])
     update_by = day_text(config.AS_OF.date() + timedelta(days=config.CUSTOMER_UPDATE_DAYS))
     promised = day_text(shipment.promised)
     if shipment.delivered_at:
@@ -224,7 +233,7 @@ def customer_email(conn: sqlite3.Connection) -> dict[str, str]:
         happened = f"Your order {row['order_id']} was due on {promised} and has not arrived yet."
         if shipment.events:
             last = shipment.events[-1]
-            happened += (f" The latest update from {carrier_name(last['carrier_code'])}, our delivery partner, was \"{status_words(last['status'])}\" "
+            happened += (f" The latest update from {spoken_name(last['carrier_code'])}, our delivery partner, was \"{status_words(last['status'])}\" "
                          f"on {time_text(event_time(last))}.")
         doing = f"We are asking {carrier} where your package is now and when it will reach you."
         after = (f"We will write to you again by the end of {update_by}. If we have a confirmed delivery date by then, we "

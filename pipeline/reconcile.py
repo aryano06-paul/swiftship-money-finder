@@ -237,7 +237,7 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
                                inputs=inputs, sources=sources_for(shipment, [bill]))
 
     # If we do not know the order's carrier, bills from two carriers do not tell us which one is extra.
-    can_tell = order["carrier_code"] != "UNKNOWN" or bill["carrier_code"] == first["carrier_code"]
+    can_tell = order["carrier_code"] != "UNKNOWN" or bill["carrier_code"] == first["carrier_code"] != "UNKNOWN"
     if position > 0 and can_tell:
         times = "twice" if position == 1 else f"{position + 1} times"
         return overcharge("extra_bill", billed, f"Billed {times}",
