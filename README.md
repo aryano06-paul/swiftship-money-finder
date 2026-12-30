@@ -35,7 +35,14 @@ rate_card.csv -------+        +--> quarantine (record + reason)                +
 
 ## Run it
 
-You need Python 3.11 or newer.
+You need Git and Python 3.11 or newer. First download the project and go into its folder:
+
+```
+git clone https://github.com/aryano06-paul/swiftship-money-finder.git
+cd swiftship-money-finder
+```
+
+Run every command below inside that folder. If you see `No such file or directory: 'requirements-dev.txt'` or `No module named 'pipeline'`, you are in a different folder.
 
 Windows (PowerShell):
 
