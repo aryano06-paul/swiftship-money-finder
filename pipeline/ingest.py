@@ -163,7 +163,7 @@ def header_notes(feed: Feed, header: str | None) -> list[str]:
 
 def parse_line(feed: Feed, header: str | None, line: str) -> dict:
     """Split one line into named fields."""
-    if "\ufffd" in line or "\x00" in line:
+    if "\ufffd" in line or "\x00" in line or show_bad_bytes(line) != line:
         raise RecordError("whole line", "the line contains characters that are not valid UTF-8 text")
     if is_csv(feed):
         names, _ = known_names(read_csv_line(header or ""), feed)
@@ -189,6 +189,11 @@ def parse_line(feed: Feed, header: str | None, line: str) -> dict:
     names, _ = known_names([name for name, _ in row], feed)
     check_no_repeats(names, "field")
     return dict(zip(names, (value for _, value in row)))
+
+
+def show_bad_bytes(text: str) -> str:
+    """load_folder marks bytes that are not UTF-8. Write them as \\xe9, so nothing is lost and people can see them."""
+    return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
 def split_file(feed: Feed, text: str) -> tuple[str | None, Iterator[tuple[int, str]]]:
@@ -294,16 +299,19 @@ def load_text(conn: sqlite3.Connection, kind: str, text: str, source: str | None
     feed = FEEDS[kind]
     result = LoadResult(source or feed.file_name)
     header, lines = split_file(feed, text)
+    header = show_bad_bytes(header) if header is not None else None
     result.notes = header_notes(feed, header)
     with transaction(conn):
         for number, line in lines:
-            raw_id = save_raw(conn, result.source_file, number, header, line)
+            readable = show_bad_bytes(line)
+            raw_id = save_raw(conn, result.source_file, number, header, readable)
             try:
                 outcome = try_line(conn, feed, header, line, raw_id)
                 if outcome == "loaded":
                     resolve_earlier_failures(conn, feed, visible_key(feed, header, line))
             except RecordError as error:
-                outcome = set_aside(conn, result.source_file, number, line, visible_key(feed, header, line), error, raw_id)
+                outcome = set_aside(conn, result.source_file, number, readable, visible_key(feed, header, readable), error,
+                                    raw_id)
             result.read += 1
             setattr(result, outcome, getattr(result, outcome) + 1)
         conn.execute(
@@ -321,7 +329,7 @@ def load_folder(conn: sqlite3.Connection, folder: Path) -> list[LoadResult]:
         raise FileNotFoundError(f"Nothing was loaded, because these files are missing in {folder}: {', '.join(missing)}")
     results = []
     for kind, feed in FEEDS.items():
-        text = (folder / feed.file_name).read_bytes().decode("utf-8-sig", errors="replace")
+        text = (folder / feed.file_name).read_bytes().decode("utf-8-sig", errors="surrogateescape")
         results.append(load_text(conn, kind, text))
     return results
 

@@ -42,7 +42,13 @@ LATE_COUNT = re.compile(r"\b(\d+) (?:out )?of (?:the |its |their )?(\d+) orders\
 # Labels that say what kind of figure follows. A real figure under the wrong label is still wrong.
 CONTRACTED = re.compile(r"contracted rate[^$\n]{0,25}\$([\d,.]*\d)", re.IGNORECASE)
 BILLED = re.compile(r"amount billed[^$\u20ac\u20b9\n]{0,10}([$\u20ac\u20b9])([\d,.]*\d)", re.IGNORECASE)
-DISPUTED = re.compile(r"(?:in dispute|disputing|credit note for)[^$\n]{0,10}\$([\d,.]*\d)", re.IGNORECASE)
+DISPUTED = re.compile(r"(?:in dispute|disput(?:e|ing)|credit note for)[^$\n]{0,10}\$([\d,.]*\d)", re.IGNORECASE)
+# "Late deliveries cost $875.10" uses a real total, but of the wrong kind of problem.
+LABELLED_TOTALS = {kind: re.compile(label + r"(?:(?! and )[^$.;,\n]){0,40}\$([\d,.]*\d)", re.IGNORECASE) for kind, label in {
+    "sla_breach": r"late (?:deliver|penalt)", "billing_overcharge": r"overcharge",
+    "stalled_shipment": r"(?:stuck|stalled) (?:package|shipment)"}.items()}
+NUMBER_WORDS = {word: str(number) for number, word in enumerate(
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split(), start=1)}
 DAYS_LATE = re.compile(r"\b(\d+) days? late\b")
 DAILY_RATE = re.compile(r"(\d+(?:\.\d+)?)% (?:a|per) day")
 OTHER_MONEY = re.compile(r"\d[\d,.]* ?(?:USD|EUR|INR|dollars|euros|rupees)\b|[\u00a3\u00a5]\s?\d[\d,.]*", re.IGNORECASE)
@@ -60,6 +66,7 @@ class Facts:
     billed: set[tuple[str, int]] = field(default_factory=set)
     disputed: set[int] = field(default_factory=set)
     days_late: set[int] = field(default_factory=set)
+    totals_of_type: set[tuple[str, int]] = field(default_factory=set)
 
     def add_text(self, text: str) -> None:
         """Take the figures out of a stored calculation or explanation."""
@@ -138,6 +145,9 @@ def overall_facts(conn: sqlite3.Connection) -> tuple[Facts, dict[str, tuple[int,
     facts = Facts(money={("$", cents) for cents in amounts}, clocks={f"{config.AS_OF:%H:%M}"},
                   dates={today, today + timedelta(days=config.CARRIER_REPLY_DAYS),
                          today + timedelta(days=config.CUSTOMER_UPDATE_DAYS)})
+    for columns_used in ("type", "type, carrier_code", "type, tier", "type, carrier_code, tier", "type, rule"):
+        facts.totals_of_type |= {(row[0], row[1]) for row in conn.execute(
+            f"SELECT type, SUM(amount_cents) FROM exceptions GROUP BY {columns_used}")}
     facts.ids = {row[0] for row in conn.execute("SELECT record_key FROM quarantine WHERE record_key IS NOT NULL")}
     late = {carrier_name(code): (row["late"], row["orders"]) for code, row in s["late"]["by_carrier"].items()}
     late["all carriers"] = (s["late"]["late"], s["late"]["orders"])
@@ -178,13 +188,18 @@ def split_by_order(line: str, orders: dict[str, Facts]) -> list[str]:
 def check_late_counts(line: str, late: dict[str, tuple[int, int]]) -> list[str]:
     """'Northline was late on x of y orders' must be Northline's own count."""
     problems = []
+    line = re.sub(r"\b[A-Za-z]+\b", lambda word: NUMBER_WORDS.get(word.group(0).lower(), word.group(0)), line)
     for match in LATE_COUNT.finditer(line):
         pair = (int(match.group(1)), int(match.group(2)))
-        before = line[:match.start()]
-        named = max(late, key=before.rfind)
-        allowed = {late[named], late["all carriers"]} if named in before else set(late.values())
+        before, after = line[:match.start()], line[match.end():].split(".")[0]
+        named = None   # the closest carrier before the count, or else the first one after it
+        if any(name in before for name in late):
+            named = max(late, key=before.rfind)
+        elif any(name in after for name in late):
+            named = min((name for name in late if name in after), key=after.find)
+        allowed = {late[named], late["all carriers"]} if named else set(late.values())
         if pair not in allowed:
-            about = f" for {named}" if named in before else ""
+            about = f" for {named}" if named else ""
             problems.append(f"'{match.group(0)}' is not a late count in the database{about}")
     return problems
 
@@ -227,6 +242,10 @@ def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Fa
     for number in CONTRACTED.findall(line):
         if allowed.contracted and to_cents(number) not in allowed.contracted:
             problems.append(f"${number} is not the contracted rate{about}")
+    for kind, pattern in LABELLED_TOTALS.items():
+        for number in pattern.findall(line):
+            if not owners and not near and (kind, to_cents(number)) not in overall.totals_of_type and "." in number:
+                problems.append(f"${number} is not a total for {kind.replace('_', ' ')}")
     for sign, number in BILLED.findall(line):
         if allowed.billed and (sign, to_cents(number)) not in allowed.billed:
             problems.append(f"{sign}{number} is not the billed amount{about}")

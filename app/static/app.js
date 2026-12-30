@@ -163,9 +163,11 @@ function groupByOrder(exceptions) {
   const groups = new Map();
   for (const item of exceptions) {
     if (!groups.has(item.order_id)) groups.set(item.order_id, { ...item, amount_cents: 0, problems: [] });
+    // Two problems on one order can involve two carriers.
     const group = groups.get(item.order_id);
     group.amount_cents += item.amount_cents;
     group.problems.push(item);
+    group.carrier = [...new Set(group.problems.map((problem) => problem.carrier))].join(", ");
   }
   return [...groups.values()].sort((a, b) => b.amount_cents - a.amount_cents);
 }

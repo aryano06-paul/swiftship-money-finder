@@ -258,3 +258,30 @@ def test_a_third_bill_is_told_apart_from_the_second(empty):
     refresh(empty)
     assert dict(empty.execute("SELECT id, problem FROM exceptions").fetchall()) == {
         "OVR-INV-2": "Billed twice", "OVR-INV-3": "Billed 3 times"}
+
+
+# ---- third review round ----------------------------------------------------------------
+
+def test_an_email_never_shows_one_carrier_the_rate_of_another(empty):
+    load(empty, [order()], [event()], [bill("INV-1"), bill("INV-2", "30.00", carrier="QUICKHAUL")])
+    refresh(empty)
+    email = dispute_email(empty, "OVR-INV-2")
+    assert email["to"].startswith("Quickhaul") and "Contracted rate" not in email["body"]
+
+
+def test_bytes_that_are_not_utf8_are_kept_readable(empty, tmp_path):
+    for feed in ingest.FEEDS.values():
+        (tmp_path / feed.file_name).write_bytes((config.SEED_DIR / feed.file_name).read_bytes())
+    with (tmp_path / "orders.csv").open("ab") as file:
+        file.write(order("ORD-7001").replace("Test Co", "Caf\u00e9").encode("latin-1") + b"\n")
+    build(empty, tmp_path)
+    row = empty.execute("SELECT content, reason, record_key FROM quarantine WHERE content LIKE 'ORD-7001%'").fetchone()
+    assert "Caf\\xe9" in row["content"] and "UTF-8" in row["reason"] and row["record_key"] == "ORD-7001"
+    assert empty.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 60
+
+
+def test_the_form_shows_the_whole_line_when_a_field_is_repeated():
+    from app.views import record_fields
+    assert record_fields(None, '{"a": "1", "a": "2"}') is None
+    assert record_fields(None, '{"a": "1", "b": "2"}') == [["a", "1"], ["b", "2"]]
+    assert record_fields("a,b", '1,"2,3"') == [["a", "1"], ["b", "2,3"]]

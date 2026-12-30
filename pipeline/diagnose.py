@@ -178,7 +178,8 @@ def dispute_email(conn: sqlite3.Connection, exception_id: str) -> dict[str, str]
     }[row["rule"]]
     details = [f"Invoice: {bill['record_id']}, dated {day_text(date.fromisoformat(bill['record_date']))}",
                f"Order: {row['order_id']}"]
-    if rate is not None:
+    # Never show one carrier the rate we agreed with another.
+    if rate is not None and bill["carrier_code"] == shipment.order["carrier_code"]:
         details.append(f"Contracted rate: {usd_text(rate)}")
     details.append(f"Amount billed: {amount_in_usd(bill['amount_cents'], bill['currency'])}")
     if bill["currency"] != "USD":

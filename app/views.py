@@ -131,7 +131,8 @@ def record_fields(header: str | None, line: str) -> list[list[str]] | None:
             names, values = read_csv_line(header), read_csv_line(line)
             return [list(pair) for pair in zip(names, values)] if len(names) == len(values) else None
         pairs = json.loads(line, object_pairs_hook=list)
-        simple = line.lstrip().startswith("{") and all(isinstance(value, str) for _, value in pairs)
+        simple = (line.lstrip().startswith("{") and all(isinstance(value, str) for _, value in pairs)
+                  and len({name for name, _ in pairs}) == len(pairs))   # a repeated field needs the whole line
         return [list(pair) for pair in pairs] if simple else None
     except (RecordError, ValueError, RecursionError):
         return None

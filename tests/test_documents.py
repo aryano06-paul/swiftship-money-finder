@@ -79,6 +79,10 @@ def test_a_total_next_to_an_order_gets_a_helpful_message(built):
 @pytest.mark.parametrize("text, ok", [
     ("ORD-1003 cost $948.00 and ORD-1051 cost $555.00.", True), ("ORD-1003 cost $555.00 and ORD-1051 cost $948.00.", False),
     ("$948.00 for ORD-1003 and $555.00 for ORD-1051.", True), ("$555.00 for ORD-1003 and $948.00 for ORD-1051.", False),
+    ("Late deliveries cost $3,691.60.", True), ("Late deliveries cost $875.10.", False),
+    ("Late penalties and stuck packages, $4,756.60, use assumed rates.", True),
+    ("We dispute $48.40 for ORD-1009.", True), ("We dispute $132.00 for ORD-1009.", False),
+    ("Eight of 19 orders were late at Northline.", True), ("Eight of 19 orders were late at Quickhaul.", False),
     ("Northline 8 of 19 orders, Quickhaul 3 of 18 orders", True), ("Northline 3 of 18 orders, Quickhaul 8 of 19 orders", False),
 ])
 def test_figures_belong_to_the_name_beside_them(built, text, ok):
