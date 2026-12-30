@@ -28,6 +28,9 @@ rate_card.csv -------+        +--> quarantine (record + reason)                +
 | `pipeline/reconcile.py` | The exception rules and their dollar amounts |
 | `pipeline/summary.py` | Totals, late rates and the top 3 fixes |
 | `pipeline/diagnose.py` | Root causes and the two emails |
+| `pipeline/replay.py` | Sends a corrected quarantined record through the same intake code |
+| `pipeline/simulate.py` | The three messy demo batches and the reset |
+| `pipeline/audit.py` | Approve, resolve and escalate, with their history |
 | `app/` | The API and the page |
 
 ## Run it
@@ -111,6 +114,16 @@ Totals keep three things apart: money already lost, money to claim back and mone
 - **Quarantine** holds records we cannot use safely: an impossible date, a missing ID, broken JSON, or the same ID with different contents. The original line and the exact reason are kept.
 - An **orphan** is a perfectly readable record whose order does not exist. It is loaded and shown as a problem.
 
+## Try it with messy new data
+
+The live page is a shared demo. Anyone with the link can change its data, and `Reset demo data` brings the original back.
+
+- **Fix and replay.** Open the records set aside, correct one and replay it. It goes through the normal intake code. If it loads, every total updates. If not, you see the new reason. The original and the edited version are both kept.
+- **Simulate dirty feed.** Loads the next of three small messy batches and shows what was loaded, skipped and set aside. In batch 1 the order file calls `promised_date` `delivery_promise`. That name is on an agreed list, so it is mapped and logged. In batch 2 the column is called `eta_window`, which nobody agreed on, so those rows are set aside.
+- **Approve dispute, Mark resolved and Escalate.** Each decision is added to `audit_log` with the time, the old and new status and an optional note. Nothing is sent. The total does not change: open and resolved amounts are shown separately.
+
+The files in `outputs/` always describe the original sample data, whatever happens in the demo.
+
 ## What works, what does not, what is next
 
 Works: everything described above, checked by the tests and by a separate SQL calculation of the total.
@@ -122,6 +135,7 @@ Does not work yet:
 - Credit notes and other negative amounts are set aside, not processed.
 - One month of data and three carriers. The late rates come from small numbers of orders.
 - There is no login. That is fine for sample data and not for real data.
+- On the free host, demo changes disappear when the server restarts.
 
 Next: order version history, a daily scheduled load, alerts when a feed goes quiet, and the real penalty terms from SwiftShip's contracts.
 
