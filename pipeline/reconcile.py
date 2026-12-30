@@ -257,10 +257,12 @@ def check_charge(shipment: Shipment, bill: sqlite3.Row, position: int, rates: di
         return overcharge("billed_but_cancelled", billed, "Billed, but cancelled", story,
                           [f"Billed: {billed_text}", "Deliveries made: 0", f"To claim back: {usd_text(billed)}"], [bill])
     if order["carrier_code"] == "UNKNOWN":
-        trackers = " and ".join(sorted({carrier_name(e["carrier_code"]) for e in shipment.events})) or "nobody"
+        def senders(rows: list[sqlite3.Row]) -> str:
+            return " and ".join(sorted({carrier_name(r["carrier_code"]) for r in rows})) or "nobody"
         return review("no_contracted_rate", "Carrier not known",
-                      f"The order has no carrier code, and we could not fill it in: tracking comes from {trackers}, "
-                      f"but {bill_id} comes from {billed_by}. So we cannot tell which contracted rate applies.")
+                      f"The order has no carrier code, and we could not fill it in: tracking comes from "
+                      f"{senders(shipment.events)}, and billing from {senders(shipment.charges)}. So we cannot tell which "
+                      f"contracted rate applies to {bill_id}.")
     if contracted is None:
         return review("no_contracted_rate", "No agreed price found",
                       f"We cannot check {bill_id} because no contracted rate matches this order's carrier "
