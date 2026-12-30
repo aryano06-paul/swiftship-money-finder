@@ -1,1 +1,130 @@
-# swiftship-money-finder
+# SwiftShip money finder
+
+SwiftShip Logistics (a fictional company) keeps its orders, carrier tracking and carrier bills in three systems that do not agree.
+This project loads all three safely, finds every mismatch, puts a dollar figure on each one and explains it in plain English.
+A one-page dashboard shows the VP of Operations where the money goes and what to fix first.
+
+Live link: add after deployment
+
+All data is invented sample data for December 2026.
+
+## How it works
+
+```
+orders.csv ----------+
+tracking_events.jsonl +--> ingest.py --> clean tables --> reconcile.py --> exceptions --> summary.py --> dashboard
+billing.csv ---------+        |                                                |
+rate_card.csv -------+        +--> quarantine (record + reason)                +--> diagnose.py --> outputs/ (3 documents)
+                              +--> raw_records (every line, as it arrived)                              |
+                                                                                 verify_outputs.py checks every figure
+```
+
+| File | What it does |
+|---|---|
+| `config.py` | Every assumption, in one place |
+| `seed/generate_seed.py` | Creates the messy sample files, always identical |
+| `pipeline/normalize.py` | Reads dates, money and codes, or says why it cannot |
+| `pipeline/ingest.py` | Loads, skips repeats, sets bad records aside |
+| `pipeline/reconcile.py` | The exception rules and their dollar amounts |
+| `pipeline/summary.py` | Totals, late rates and the top 3 fixes |
+| `pipeline/diagnose.py` | Root causes and the two emails |
+| `app/` | The API and the page |
+
+## Run it
+
+You need Python 3.11 or newer.
+
+Windows (PowerShell):
+
+```
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+python -m pipeline.run
+uvicorn app.main:app
+```
+
+If PowerShell refuses to run `activate`, type `cmd` first and repeat that line.
+
+Mac or Linux:
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pipeline.run
+uvicorn app.main:app
+```
+
+Then open http://127.0.0.1:8000. To start again from the sample files, stop the app and delete `swiftship.db`.
+
+## Test it
+
+```
+python -m pytest
+python tools/check_all.py
+```
+
+`check_all.py` also opens the page in a real browser. It uses Microsoft Edge or Chrome if one is installed.
+`python tools/verify_outputs.py` checks only the written documents.
+
+## Assumptions
+
+The brief does not give these values. They are ours, they live in `config.py`, and SwiftShip should confirm them.
+
+| Setting | Value |
+|---|---|
+| As-of time | 30 December 2026, 12:00 UTC. Fixed, so the same files always give the same answer |
+| Late penalty | Enterprise 5%, Standard 2% of the order value per calendar day late |
+| Penalty cap | 20% of the order value |
+| Promise deadline | The end of the promised date, in UTC |
+| Billing tolerance | The larger of 2% of the contracted rate or $1.00 |
+| Stalled | More than 48 hours since the last tracking event |
+| Value at risk while stalled | 10% of the order value |
+| Exchange rates | 1 EUR = 1.10 USD, 1 INR = 0.012 USD. Illustrative, not market rates |
+| Dates like 03/04/2026 | Day first, so 3 April |
+| Times with no time zone | UTC |
+| Carrier charges | One delivery charge per order is expected |
+
+Money is stored as whole cents and calculated with `Decimal`. Each exception is rounded once.
+
+## The four exception types
+
+| Type | Raised when | Amount |
+|---|---|---|
+| Late delivery (`sla_breach`) | Delivered after the promised date, or past it and still not delivered | The penalty, up to the cap |
+| Overcharged (`billing_overcharge`) | A second bill for one order, a bill for a cancelled order, or a bill above the contracted rate beyond the tolerance | The full bill, or the difference |
+| Stuck in transit (`stalled_shipment`) | No tracking update for more than 48 hours and not delivered | 10% of the order value |
+| No match or conflict (`orphan_or_conflict`) | A bill, claim or tracking event with no order, a refund claim for an on-time order, or records that contradict each other | The bill or claim, or $0 when a person must decide |
+
+### No dollar is counted twice
+
+- A bill gets at most one exception. The checks run in a fixed order and stop at the first match: no order, extra bill, cancelled, above contract.
+- An order that is both late and stalled keeps both flags, but only the late penalty has a value.
+- A refund claim on a late order is linked to that penalty and adds nothing.
+- If a cancelled order was delivered after all, its bill is not claimed. It goes to review.
+
+Totals keep three things apart: money already lost, money to claim back and money that can still be saved.
+
+### Quarantine and orphans are different
+
+- **Quarantine** holds records we cannot use safely: an impossible date, a missing ID, broken JSON, or the same ID with different contents. The original line and the exact reason are kept.
+- An **orphan** is a perfectly readable record whose order does not exist. It is loaded and shown as a problem.
+
+## What works, what does not, what is next
+
+Works: everything described above, checked by the tests and by a separate SQL calculation of the total.
+
+Does not work yet:
+
+- It reads files. It is not connected to a live ERP, carrier or billing system.
+- An order that changes legitimately (a new promised date, for example) looks like a conflicting duplicate. The first version is kept and the change waits in quarantine.
+- Credit notes and other negative amounts are set aside, not processed.
+- One month of data and three carriers. The late rates come from small numbers of orders.
+- There is no login. That is fine for sample data and not for real data.
+
+Next: order version history, a daily scheduled load, alerts when a feed goes quiet, and the real penalty terms from SwiftShip's contracts.
+
+## A note on AI
+
+I used AI coding tools to build this project. `CUSTOMER_HANDOVER.md` is written by hand. No language model is used when the project runs: every figure comes from the database, and every sentence comes from a template that `tools/verify_outputs.py` checks.
