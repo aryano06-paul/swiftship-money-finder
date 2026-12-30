@@ -198,6 +198,11 @@ def check_size(browser: Browser, address: str, conn: sqlite3.Connection, name: s
     page.click("#clear-filters")
     wait_until_ready(page)
 
+    # An order that is late and overcharged holds two kinds of money
+    show_every_row(page)
+    mixed = page.locator("#rows a").filter(has_text="Late and overcharged").first
+    check(mixed.locator(".kind").all_text_contents() == ["Lost", "Claim back"], "both kinds of money are named")
+
     # One order of each type
     for kind in TYPES:
         row = conn.execute("SELECT * FROM exceptions WHERE type = ? ORDER BY amount_cents DESC, id", (kind,)).fetchone()
@@ -295,7 +300,6 @@ def check_actions(browser: Browser, address: str, conn: sqlite3.Connection) -> N
     total = page.inner_text("#total")
     open_order(page, row["order_id"])
     decision = page.locator(f"[data-problem='{row['id']}']")
-    page.get_by_text("Approve, resolve or escalate").click()
     page.fill("#action-note", "<b>checked with finance</b>")
     decision.get_by_role("button", name="Approve dispute").click()
     expect(decision).to_contain_text("Dispute approved")

@@ -15,6 +15,7 @@ const GROUPS = [
   ["claim_back", "Can claim back", "From carriers"],
   ["prevent", "Can still save", "Stuck packages, refund claims"],
 ];
+const KIND_NAMES = { lost: "Already lost", claim_back: "Can claim back", prevent: "Can still save", review: "To check" };
 const state = { summary: null, allGroups: [], showAll: false, request: 0 };
 
 const byId = (id) => document.getElementById(id);
@@ -84,18 +85,18 @@ function headlineText(summary) {
 function drawOverview(summary) {
   byId("headline").textContent = headlineText(summary);
   byId("total").textContent = money(summary.total_cents);
-  byId("total-label").textContent = `at risk in ${summary.period} (sample data). Penalty rates are our assumption.`;
+  byId("total-label").textContent = `at risk in ${summary.period}. Sample data, assumed penalty rates.`;
   byId("split").replaceChildren(...GROUPS.map(([key]) => {
     const part = el("div", { class: key });
     part.style.flexGrow = summary.by_group[key].amount_cents;
     return part;
   }));
-  byId("groups").replaceChildren(...GROUPS.map(([key, title, note]) => el("div", { class: `is-${key}` },
+  byId("groups").replaceChildren(...GROUPS.map(([key, title, note]) => el("div", { class: key },
     el("dt", {}, title), el("dd", {}, money(summary.by_group[key].amount_cents)), el("dd", {}, note))));
   byId("fixes").replaceChildren(...summary.top_fixes.map((fix) =>
-    el("li", {}, el("span", {}, fix.action), el("span", {}, `up to ${money(fix.amount_cents)}`))));
+    el("li", {}, el("strong", {}, fix.action), el("span", {}, `Worth up to ${money(fix.amount_cents)}`))));
   const tile = (href, title, value, note) =>
-    el("a", { class: "tile", href }, el("span", {}, title), el("strong", {}, value), el("span", { class: "quiet" }, note));
+    el("a", { class: "tile", href }, el("span", { class: "name" }, title), el("strong", {}, value), el("span", { class: "quiet" }, note));
   byId("tiles").replaceChildren(
     tile("#problems/sla_breach", "Late orders", `${summary.late.percent}%`, `${summary.late.late} of ${summary.late.orders} orders`),
     tile("#problems/billing_overcharge", "Overcharges found", money(summary.overcharges_cents),
@@ -149,6 +150,15 @@ function describe(group) {
   return group.problems.map(({ problem }, index) => (index ? problem[0].toLowerCase() + problem.slice(1) : problem)).join(" and ");
 }
 
+/** The same three colours and words as the bar on the overview. An order can hold two kinds of money. */
+function moneyKind(group) {
+  const kinds = [...new Set(group.problems.filter((item) => item.amount_cents > 0).map((item) => item.money_group))];
+  if (kinds.length === 0) kinds.push("review");
+  const short = { lost: "Lost", claim_back: "Claim back", prevent: "Save", review: "Check" };
+  return el("span", { class: "kinds" }, ...kinds.map((kind) =>
+    el("span", { class: `kind ${kind}` }, kinds.length > 1 ? short[kind] : KIND_NAMES[kind])));
+}
+
 function currentFilters() {
   return Object.fromEntries([...new FormData(byId("filters"))].filter(([, value]) => value));
 }
@@ -161,8 +171,10 @@ function drawList(groups, summary, filters) {
   byId("rows").replaceChildren(...shown.map((group) => el("li", {},
     el("a", { class: "row", href: `#order/${group.order_id}` },
       el("strong", {}, describe(group), group.problems.every((item) => item.status === "resolved") ? " (resolved)" : ""),
-      el("span", { class: "amount" }, group.amount_cents === 0 ? "To check" : money(group.amount_cents)),
-      el("span", { class: "quiet" }, `${group.order_id}, ${group.carrier}`)))));
+      el("span", { class: "order-id" }, group.order_id),
+      el("span", { class: "carrier" }, group.carrier),
+      moneyKind(group),
+      el("span", { class: "amount" }, group.amount_cents === 0 ? "None yet" : money(group.amount_cents))))));
   byId("show-all").hidden = groups.length <= ROWS_AT_FIRST;
   byId("show-all").textContent = state.showAll ? "Show fewer" : `Show all ${groups.length}`;
 }
@@ -194,39 +206,36 @@ const recordOf = (problem) => problem.id.slice(problem.id.indexOf("-") + 1);
 function orderParts(detail) {
   const order = detail.order;
   const several = detail.problems.length > 1;
-  const parts = [
-    el("div", { class: "order-head" }, el("h1", { tabindex: "-1" }, detail.order_id), el("p", { class: "amount" }, money(detail.total_cents))),
-    el("p", { class: "quiet" }, order ? `${order.customer_name}, ${order.tier} customer, ${order.carrier}` : "No matching order in the order file"),
+  const story = el("div", { class: "panel" },
     ...detail.problems.map((problem) => el("div", { class: "problem" },
       el("h2", {}, several ? `${problem.problem}: ${money(problem.amount_cents)}` : problem.problem), el("p", {}, problem.explanation))),
-    compareTable(detail.comparison),
-  ];
-  const disputes = detail.problems.filter((item) => item.type === "billing_overcharge" && item.status !== "Resolved");
-  if (disputes.length) {
-    parts.push(el("div", { class: "buttons" }, ...disputes.map((problem) =>
-      el("button", { type: "button", class: "primary", "data-dispute": problem.id, onclick: () => openEmail(problem.id) },
-        `Dispute ${money(problem.amount_cents)} overcharge${disputes.length > 1 ? ` on ${recordOf(problem)}` : ""}`))));
-  }
-  parts.push(more("How we worked out the money",
+    compareTable(detail.comparison));
+
+  const folds = [more("How we worked out the money",
     ...detail.problems.map((problem) => el("div", { class: "steps" }, several ? el("h3", {}, problem.problem) : null,
       el("ul", {}, ...problem.calculation.map((step) => el("li", {}, step))))),
-    el("p", { class: "quiet" }, assumption(detail))));
+    el("p", { class: "quiet" }, assumption(detail)))];
   if (detail.tracking_events.length) {
-    parts.push(more("Tracking updates", el("ul", { class: "lines" },
+    folds.push(more("Tracking updates", el("ul", { class: "lines" },
       ...detail.tracking_events.map((event) => listLine(event.status, event.time_text)))));
   }
   if (detail.bills.length) {
-    parts.push(more("Bills and claims", el("ul", { class: "lines" }, ...detail.bills.map((bill) => listLine(
+    folds.push(more("Bills and claims", el("ul", { class: "lines" }, ...detail.bills.map((bill) => listLine(
       `${bill.record_id}, ${bill.record_type === "refund_claim" ? "refund claim" : bill.carrier}, ${bill.date_text}`,
       `${bill.amount_text}${bill.currency === "USD" ? "" : ` (${bill.original_amount_text})`}`)))));
   }
-  parts.push(decisions(detail));
-  if (detail.history.length) parts.push(historyPart(detail.history));
+  if (detail.history.length) folds.push(historyPart(detail.history));
   const raw = more("Raw records", ...detail.raw_records.flatMap((record) => [
     el("p", { class: "quiet" }, `${record.record_id}: ${record.source_file}, line ${record.line_number}`), el("pre", {}, record.content)]));
   raw.classList.add("raw");
-  parts.push(raw);
-  return parts;
+  folds.push(raw);
+
+  return [
+    el("div", { class: "order-head" }, el("h1", { tabindex: "-1" }, detail.order_id), el("p", { class: "amount" }, money(detail.total_cents))),
+    el("p", { class: "quiet" }, order ? `${order.customer_name}, ${order.tier} customer, ${order.carrier}` : "No matching order in the order file"),
+    el("div", { class: "order-pair" }, story, whatToDo(detail)),
+    el("div", { class: "folds" }, ...folds),
+  ];
 }
 
 /** The three systems side by side. Dark boxes mark what does not agree. */
@@ -258,8 +267,8 @@ function assumption(detail) {
 
 const ACTION_NAMES = { approve_dispute: "Approve dispute", mark_resolved: "Mark resolved", escalate: "Escalate", reopen: "Reopen" };
 
-/** Record what was decided. Nothing is sent and the total stays the same. */
-function decisions(detail) {
+/** The dispute email, and a record of what was decided. Nothing is sent and the total stays the same. */
+function whatToDo(detail) {
   const note = el("input", { type: "text", maxlength: "300", id: "action-note" });
   const result = el("p", { role: "status" });
   const act = async (problem, action) => {
@@ -270,17 +279,18 @@ function decisions(detail) {
       result.textContent = error.message;
     }
   };
-  const part = more("Approve, resolve or escalate",
-    el("p", { class: "quiet" }, "This records your decision. Nothing is sent, and the total does not change."),
-    el("label", { class: "note" }, "Note (optional)", note),
+  const disputes = detail.problems.filter((item) => item.type === "billing_overcharge" && item.status !== "Resolved");
+  return el("section", { class: "panel act" },
+    el("h2", {}, "What to do"),
+    el("p", { class: "quiet" }, "Nothing is sent from this page."),
+    disputes.length ? el("div", { class: "buttons" }, ...disputes.map((problem) =>
+      el("button", { type: "button", class: "primary", "data-dispute": problem.id, onclick: () => openEmail(problem.id) },
+        `Dispute ${money(problem.amount_cents)} overcharge${disputes.length > 1 ? ` on ${recordOf(problem)}` : ""}`))) : null,
     ...detail.problems.map((problem) => el("div", { class: "decision", "data-problem": problem.id },
-      el("p", {}, detail.problems.length > 1 ? `${problem.problem} (${recordOf(problem)}): ` : "Status: ", el("strong", {}, problem.status)),
+      el("p", {}, `${problem.problem}: `, el("strong", {}, problem.status)),
       el("div", { class: "buttons" }, ...problem.allowed_actions.map((action) =>
         el("button", { type: "button", class: "secondary", onclick: () => act(problem, action) }, ACTION_NAMES[action]))))),
-    result);
-  part.id = "decide";
-  part.open = detail.history.length > 0;
-  return part;
+    el("label", { class: "note" }, "Note (optional)", note), result);
 }
 
 function historyPart(entries) {

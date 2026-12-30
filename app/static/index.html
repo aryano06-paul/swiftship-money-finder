@@ -12,14 +12,14 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <header class="bar">
+  <header class="bar"><div class="bar-inner">
     <nav aria-label="Pages">
       <a href="#overview" data-page="overview">Overview</a>
       <a href="#problems" data-page="problems">Problems</a>
       <a href="#fix" data-page="fix">Records to fix</a>
     </nav>
     <p class="brand">SwiftShip</p>
-  </header>
+  </div></header>
 
   <main aria-busy="true">
     <p id="page-error" class="notice" role="alert" hidden></p>
@@ -28,17 +28,21 @@
     <!-- Page 1: where is the money going? -->
     <section id="overview" class="page" aria-labelledby="headline">
       <h1 id="headline" tabindex="-1">Reading the records</h1>
-      <p class="total" id="total">&nbsp;</p>
-      <p class="quiet" id="total-label">at risk (sample data)</p>
-      <div class="split" id="split" aria-hidden="true"></div>
-      <dl class="groups" id="groups"></dl>
-
-      <h2>Do these first</h2>
-      <ol class="fixes" id="fixes"></ol>
-
-      <h2>At a glance</h2>
+      <div class="main-pair">
+        <div class="panel">
+          <p class="total" id="total">&nbsp;</p>
+          <p class="quiet" id="total-label">at risk (sample data)</p>
+          <div class="split" id="split" aria-hidden="true"></div>
+          <dl class="groups" id="groups"></dl>
+        </div>
+        <section class="panel first-steps" aria-labelledby="first-steps-title">
+          <h2 id="first-steps-title">Do these first</h2>
+          <ol class="fixes" id="fixes"></ol>
+        </section>
+      </div>
       <div class="tiles" id="tiles"></div>
 
+      <div class="folds">
       <details class="more">
         <summary>See the breakdown</summary>
         <div class="breakdown">
@@ -50,12 +54,16 @@
         <summary>How sure are we?</summary>
         <ul class="notes" id="notes"></ul>
       </details>
+      </div>
     </section>
 
     <!-- Page 2: which orders? -->
     <section id="problems" class="page" aria-labelledby="problems-title" hidden>
-      <h1 id="problems-title" tabindex="-1">Problems</h1>
-      <p id="list-note" aria-live="polite">Loading</p>
+      <div class="page-head">
+      <div>
+        <h1 id="problems-title" tabindex="-1">Problems</h1>
+        <p id="list-note" class="quiet" aria-live="polite">Loading</p>
+      </div>
       <form class="filters" id="filters">
         <label>Problem
           <select name="type">
@@ -75,7 +83,13 @@
           </select></label>
         <button type="button" class="link" id="clear-filters" hidden>Clear filters</button>
       </form>
-      <ul class="rows" id="rows"></ul>
+      </div>
+      <div class="panel sheet">
+        <div class="row row-titles" aria-hidden="true">
+          <span>What happened</span><span>Order</span><span>Carrier</span><span>The money is</span><span class="amount">Amount</span>
+        </div>
+        <ul class="rows" id="rows"></ul>
+      </div>
       <button type="button" class="secondary" id="show-all" hidden></button>
     </section>
 
@@ -85,11 +99,12 @@
     <!-- Page 4: records we could not use -->
     <section id="fix" class="page" aria-labelledby="fix-title" hidden>
       <h1 id="fix-title" tabindex="-1">Records to fix</h1>
-      <p id="fix-intro">We could not use these records safely, so they are not in the total. Correct one to add it.</p>
+      <p id="fix-intro" class="quiet">We could not use these records safely, so they are not in the total. Correct one to add it.</p>
       <p id="fix-result" class="result" role="status"></p>
-      <ul class="rows" id="fix-list"></ul>
+      <div class="fix-pair">
+      <div class="panel sheet"><ul class="rows" id="fix-list"></ul></div>
 
-      <section class="demo" aria-labelledby="demo-title">
+      <section class="panel demo" aria-labelledby="demo-title">
         <h2 id="demo-title">Try it with messy new data</h2>
         <p>Load a small batch of bad records and watch what happens. Everyone with this link shares the same demo.</p>
         <div class="buttons">
@@ -98,6 +113,7 @@
         </div>
         <div id="demo-result" role="status"></div>
       </section>
+      </div>
     </section>
   </main>
 
