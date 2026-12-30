@@ -91,3 +91,26 @@ def test_bad_input_gets_a_clear_error(site, path, status):
     answer = site.get(path)
     assert answer.status_code == status
     assert answer.json()["error"]
+
+
+# ---- stretch 1: replay over the API ---------------------------------------------------
+
+def test_replay_over_the_api(site):
+    row = next(r for r in site.get("/api/quarantine").json() if r["record_key"] == "INV-3901")
+    url = f"/api/quarantine/{row['id']}/replay"
+    assert site.post(url, json={"content": "nonsense"}).json()["outcome"] == "failed"
+    good = site.post(url, json={"content": row["content"].replace("one hundred", "100.00")}).json()
+    assert good["outcome"] == "loaded"
+    assert site.get("/api/summary").json()["total_cents"] == good["total_after_cents"]
+    assert site.post(url, json={"content": row["content"]}).status_code == 409
+    saved = next(r for r in site.get("/api/quarantine").json() if r["id"] == row["id"])
+    assert saved["status"] == "resolved" and "one hundred" in saved["content"] and "100.00" in saved["last_content"]
+
+
+def test_large_or_strange_bodies_are_refused(site):
+    url = "/api/quarantine/1/replay"
+    assert site.post(url, json={"content": "x" * 3000}).status_code == 422
+    assert site.post(url, content=b"x" * 50000).status_code == 413
+    assert site.post(url, content=iter([b"{}"])).status_code == 411
+    assert site.post(url, json={"content": "a", "extra": 1}).status_code == 422
+    assert site.post("/api/quarantine/999/replay", json={"content": "a"}).status_code == 404

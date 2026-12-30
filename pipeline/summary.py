@@ -90,7 +90,7 @@ def summarize(conn: sqlite3.Connection, carrier: str | None = None, tier: str | 
         "by_type_and_carrier": [dict(row) for row in matrix],
         "late": late_rates(conn, carrier, tier),
         "overcharges_cents": by_type.get("billing_overcharge", nothing)["amount_cents"],
-        "quarantined": conn.execute("SELECT COUNT(*) FROM quarantine").fetchone()[0],
+        "quarantined": conn.execute("SELECT COUNT(*) FROM quarantine WHERE status = 'open'").fetchone()[0],
         "estimate_cents": estimate, "traced_percent": rounded_percent(total, estimate),
         "top_fixes": top_fixes(conn),
     }

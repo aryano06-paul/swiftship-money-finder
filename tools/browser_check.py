@@ -220,6 +220,33 @@ def check_size(browser: Browser, address: str, conn: sqlite3.Connection, name: s
     page.close()
 
 
+def check_replay(browser: Browser, address: str, conn: sqlite3.Connection) -> None:
+    """Fix a set-aside bill on the page and watch the total change."""
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    problems = watch_for_errors(page)
+    page.goto(address)
+    wait_until_ready(page)
+    before = summarize(conn)
+    page.click("#open-quarantine")
+    record = page.locator("#quarantine-list article").filter(has_text="INV-3901")
+    record.get_by_role("button", name="Fix and replay").click()
+    box = record.get_by_label("Record")
+    bad = box.input_value()
+    box.fill(bad.replace("one hundred", "ten"))
+    record.get_by_role("button", name="Replay this record").click()
+    expect(record).to_contain_text("Still not usable")
+    box.fill(bad.replace("one hundred", "100.00"))
+    record.get_by_role("button", name="Replay this record").click()
+    expect(page.locator("#quarantine-result")).to_contain_text("The record was loaded")
+    page.screenshot(path=SHOTS / "phone_replay.png")
+    no_sideways_scroll(page, "replay")
+    after = summarize(conn)
+    check(after["quarantined"] == before["quarantined"] - 1, "one record fewer is set aside")
+    check(page.inner_text("#total") == money(after["total_cents"]) != money(before["total_cents"]), "the total follows")
+    check(problems == [], f"browser console errors: {problems}")
+    page.close()
+
+
 def check_failure_states(browser: Browser, address: str) -> None:
     """A broken connection must give a message, not a blank page."""
     page = browser.new_page()
@@ -242,6 +269,8 @@ def main() -> int:
                 for name in SIZES:
                     check_size(browser, address, conn, name)
                     print(f"OK    {name}, {SIZES[name][0]}px wide")
+                check_replay(browser, address, conn)
+                print("OK    fix and replay")
                 check_failure_states(browser, address)
                 print("OK    error state")
                 browser.close()

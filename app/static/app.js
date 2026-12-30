@@ -44,6 +44,9 @@ async function api(path, options) {
   return body;
 }
 
+const post = (path, body) =>
+  api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
 function showError(error) {
   const box = byId("page-error");
   box.textContent = error.message;
@@ -319,6 +322,7 @@ async function copyEmail() {
 async function openQuarantine() {
   try {
     const records = await api("/api/quarantine");
+    byId("quarantine-result").textContent = "";
     byId("quarantine-list").replaceChildren(...(records.length ? records.map(quarantineRecord)
       : [el("p", { class: "record" }, "Nothing is set aside.")]));
     if (!byId("quarantine-dialog").open) byId("quarantine-dialog").showModal();
@@ -331,7 +335,56 @@ function quarantineRecord(record) {
   return el("article", { class: "record" },
     el("h3", {}, `${record.source_file}, line ${record.line_number}${record.record_key ? ` (${record.record_key})` : ""}`),
     el("p", {}, `Reason: ${record.reason}`),
-    el("pre", { tabindex: "0" }, record.content));
+    el("pre", { tabindex: "0" }, record.content),
+    record.status === "resolved" ? resolvedNote(record) : fixForm(record));
+}
+
+/** Both versions stay visible: the original above, the edited one here. */
+function resolvedNote(record) {
+  return el("div", {}, el("p", {}, `Fixed. ${record.last_reason} The edited version:`), el("pre", {}, record.last_content));
+}
+
+/** Edit the record and send it back through the same intake code. */
+function fixForm(record) {
+  const field = (label, value) => {
+    const box = el("textarea", { rows: "3", maxlength: "2000", spellcheck: "false" });
+    box.value = value;
+    return { box, label: el("label", {}, label, box) };
+  };
+  const header = record.header ? field("Column names", record.header) : null;
+  const content = field("Record", record.last_content || record.content);
+  const result = el("p", { role: "status" }, record.last_reason ? `Last try did not work: ${record.last_reason}` : "");
+  const send = el("button", { type: "submit", class: "primary" }, "Replay this record");
+  const form = el("form", { class: "fix", hidden: true }, header && header.label, content.label, send);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    send.disabled = true;
+    try {
+      const answer = await post(`/api/quarantine/${record.id}/replay`,
+        { content: content.box.value, header: header ? header.box.value : null });
+      if (answer.outcome === "failed") {
+        result.textContent = `Still not usable: ${answer.reason}`;
+      } else {
+        await refresh();
+        await openQuarantine();
+        byId("quarantine-result").textContent = `${answer.reason} Total at risk was ${money(answer.total_before_cents)} ` +
+          `and is now ${money(answer.total_after_cents)}.`;
+        byId("quarantine-title").focus();
+      }
+    } catch (error) {
+      result.textContent = error.message;
+    } finally {
+      send.disabled = false;
+    }
+  });
+  const open = el("button", {
+    type: "button", class: "link", "aria-expanded": "false",
+    onclick: () => {
+      form.hidden = !form.hidden;
+      open.setAttribute("aria-expanded", String(!form.hidden));
+    },
+  }, "Fix and replay");
+  return el("div", {}, open, form, result);
 }
 
 // ---- loading ---------------------------------------------------------------------------------------------

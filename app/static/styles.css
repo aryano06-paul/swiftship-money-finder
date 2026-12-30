@@ -148,6 +148,12 @@ dialog > p { margin-top: 8px; }
 .dialog-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
 .record { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
 
+.fix { display: grid; gap: 12px; justify-items: start; margin: 8px 0 12px; }
+.fix label { width: 100%; }
+textarea, input[type=text] { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; color: inherit; background: #FFFDF8; border: 1px solid var(--border); border-radius: 8px; }
+textarea { resize: vertical; overflow-wrap: anywhere; }
+.result:not(:empty) { font-weight: 600; }
+
 @media (max-width: 1240px) {
   .top { align-items: flex-start; flex-direction: column; gap: 0; }
   .work { grid-template-columns: minmax(0, 1fr); }

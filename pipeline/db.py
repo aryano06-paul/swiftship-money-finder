@@ -78,7 +78,17 @@ CREATE TABLE IF NOT EXISTS quarantine (
     reason         TEXT NOT NULL,
     quarantined_at TEXT NOT NULL,
     raw_id         INTEGER NOT NULL REFERENCES raw_records(id),
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
     UNIQUE (source_file, content_hash)
+);
+-- Every attempt to fix a quarantined record. The original stays in quarantine and raw_records.
+CREATE TABLE IF NOT EXISTS replays (
+    id            INTEGER PRIMARY KEY,
+    quarantine_id INTEGER NOT NULL REFERENCES quarantine(id),
+    replayed_at   TEXT NOT NULL,
+    outcome       TEXT NOT NULL CHECK (outcome IN ('loaded', 'skipped', 'failed')),
+    reason        TEXT NOT NULL,        -- why it failed, or what happened
+    raw_id        INTEGER NOT NULL REFERENCES raw_records(id)   -- the edited version
 );
 -- One row per file per run. For every row: read = loaded + skipped + quarantined.
 CREATE TABLE IF NOT EXISTS load_log (

@@ -310,7 +310,7 @@ def find_orphans(conn: sqlite3.Connection) -> list[ExceptionRow]:
     """Readable bills and tracking events whose order we do not have."""
     found = []
     set_aside = {row["record_key"]: row["reason"] for row in conn.execute(
-        "SELECT record_key, reason FROM quarantine WHERE source_file LIKE '%orders.csv' "
+        "SELECT record_key, reason FROM quarantine WHERE source_file LIKE '%orders.csv' AND status = 'open' "
         "AND record_key NOT IN (SELECT order_id FROM orders)")}
 
     def no_order(order_id: str) -> str:

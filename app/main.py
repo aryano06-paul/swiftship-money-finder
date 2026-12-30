@@ -1,12 +1,13 @@
-"""The web server: one page and a small read-only API.
+"""The web server: one page and a small API.
 
     uvicorn app.main:app
 """
 
 import os
 import sqlite3
+import threading
 from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -15,18 +16,24 @@ from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import config
-from app.views import list_item, order_detail
+from app.views import list_item, order_detail, quarantine_list
 from pipeline import db
 from pipeline.diagnose import dispute_email
 from pipeline.normalize import day_text, time_text
 from pipeline.reconcile import carrier_name
+from pipeline.replay import DemoError, replay_record
 from pipeline.run import build
 from pipeline.summary import exception_filter, summarize
 
 STATIC = Path(__file__).resolve().parent / "static"
+MAX_BODY_BYTES = 20_000
+
+# Two visitors may press a button together. Changes wait for each other, so the limits hold.
+one_change_at_a_time = threading.Lock()
 
 
 def database_path() -> Path:
@@ -86,6 +93,27 @@ async def show_http_error(_: Request, error: StarletteHTTPException) -> JSONResp
 async def show_validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
     first = error.errors()[0]
     return JSONResponse({"error": f"{first['loc'][-1]}: {first['msg']}"}, status_code=422)
+
+
+@contextmanager
+def readable_errors() -> Iterator[None]:
+    """Turn a refused change into a normal error answer."""
+    try:
+        yield
+    except DemoError as error:
+        raise HTTPException(error.status, str(error)) from None
+
+
+@app.middleware("http")
+async def limit_body_size(request: Request, call_next):
+    """Refuse a large upload before reading it."""
+    if request.method == "POST":
+        length = request.headers.get("content-length", "")
+        if not length.isdigit():
+            return JSONResponse({"error": "The request must state its size"}, status_code=411)
+        if int(length) > MAX_BODY_BYTES:
+            return JSONResponse({"error": "That is too large for this demo"}, status_code=413)
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -148,8 +176,20 @@ def exception_dispute_email(conn: Database, exception_id: ExceptionId) -> dict:
 
 @app.get("/api/quarantine")
 def quarantine(conn: Database) -> list[dict]:
-    return [dict(row) for row in conn.execute(
-        "SELECT id, source_file, line_number, record_key, field, reason, content FROM quarantine ORDER BY source_file, line_number")]
+    return quarantine_list(conn)
+
+
+class Replay(BaseModel):
+    """An edited record. The header is only needed for CSV files."""
+    model_config = ConfigDict(extra="forbid")
+    content: str = Field(min_length=1, max_length=config.MAX_RECORD_LENGTH)
+    header: str | None = Field(default=None, max_length=config.MAX_RECORD_LENGTH)
+
+
+@app.post("/api/quarantine/{quarantine_id}/replay")
+def replay(conn: Database, quarantine_id: Annotated[int, PathParam(ge=1, le=10**9)], edited: Replay) -> dict:
+    with one_change_at_a_time, readable_errors():
+        return replay_record(conn, quarantine_id, edited.content, edited.header)
 
 
 # ---- the page ---------------------------------------------------------------------------------

@@ -104,3 +104,15 @@ def order_detail(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "total_cents": sum(p["amount_cents"] for p in problems),
         "raw_records": raw_records(conn, {"orders": [order] if order else [], "tracking_events": events, "billing_records": bills}),
     }
+
+
+def quarantine_list(conn: sqlite3.Connection) -> list[dict]:
+    """Every record set aside, open ones first, with the latest attempt to fix it."""
+    rows = conn.execute("""
+        SELECT q.id, q.source_file, q.line_number, q.record_key, q.field, q.reason, q.content, q.status, r.header,
+               last.outcome AS last_outcome, last.reason AS last_reason, edited.content AS last_content
+        FROM quarantine q JOIN raw_records r ON r.id = q.raw_id
+        LEFT JOIN replays last ON last.id = (SELECT MAX(id) FROM replays WHERE quarantine_id = q.id)
+        LEFT JOIN raw_records edited ON edited.id = last.raw_id
+        ORDER BY q.status, q.source_file, q.line_number""")
+    return [dict(row) for row in rows]

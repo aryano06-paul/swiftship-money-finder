@@ -47,6 +47,10 @@ MAX_DAYS_FROM_AS_OF = 365
 CARRIER_REPLY_DAYS = 7
 CUSTOMER_UPDATE_DAYS = 1
 
+# The live page is a public demo, so everything a visitor can add has a limit.
+MAX_RECORD_LENGTH = 2000
+MAX_REPLAYS = 200
+
 # How each carrier code is written for people.
 CARRIER_NAMES = {
     "NORTHLINE": "Northline",
