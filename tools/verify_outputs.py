@@ -110,7 +110,7 @@ def order_facts(conn: sqlite3.Connection) -> dict[str, Facts]:
 def overall_facts(conn: sqlite3.Connection) -> tuple[Facts, set[tuple[int, int]]]:
     """Totals and the dates we set ourselves. Returns the facts and the allowed 'x of y orders' pairs."""
     s = summarize(conn)
-    amounts = [s["total_cents"], s["estimate_cents"], round_to_cents(config.TOLERANCE_MIN_USD)]
+    amounts = [s["total_cents"], s["estimate_cents"], s["assumed_cents"], round_to_cents(config.TOLERANCE_MIN_USD)]
     # Every true subtotal may be quoted: by type, by carrier, by type and tier, and so on.
     columns = ["type", "rule", "carrier_code", "tier", "money_group"]
     for size in range(1, len(columns) + 1):
@@ -168,6 +168,9 @@ def check_line(line: str, near: list[str], orders: dict[str, Facts], overall: Fa
     for sign, number, suffix in MONEY.findall(line):
         if suffix:
             problems.append(f"{sign}{number}{suffix} is shortened; write the full figure so it can be checked")
+        elif not money_matches(allowed.money, sign, number) and owners and money_matches(overall.money, sign, number):
+            problems.append(f"{sign}{number} is a real total, but this line is about {', '.join(owners)}. "
+                            "Put the total on its own line")
         elif not money_matches(allowed.money, sign, number):
             problems.append(f"{sign}{number} does not match any figure in the database{about}")
     for number in CONTRACTED.findall(line):

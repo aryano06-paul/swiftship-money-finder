@@ -64,6 +64,11 @@ def test_handover_style_text(built):
     assert check_text(built, "We save $9,999.\n", plan_dates_allowed=True) != []
 
 
+def test_a_total_next_to_an_order_gets_a_helpful_message(built):
+    problems = check_text(built, "ORD-1003 is part of the $3,055.00 we could avoid.\n")
+    assert len(problems) == 1 and "Put the total on its own line" in problems[0]
+
+
 def test_true_subtotals_are_accepted(built):
     text = "Bills with no order are $583.00.\nORD-1025 puts $420.50 at risk.\n"
     assert check_text(built, text) == []
