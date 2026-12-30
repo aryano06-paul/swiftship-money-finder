@@ -1,0 +1,793 @@
+{
+  "faults": [
+    {
+      "fault": "second invoice",
+      "file": "billing.csv",
+      "record_id": "INV-3003",
+      "expected": "full bill"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1003",
+      "expected": "6 days late"
+    },
+    {
+      "fault": "complete but not delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1005",
+      "expected": "review"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1006",
+      "expected": "3 days late"
+    },
+    {
+      "fault": "claim on late order",
+      "file": "billing.csv",
+      "record_id": "CLM-7001",
+      "expected": "linked, adds nothing"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1007",
+      "expected": "3 days late"
+    },
+    {
+      "fault": "claim on late order",
+      "file": "billing.csv",
+      "record_id": "CLM-7002",
+      "expected": "linked, adds nothing"
+    },
+    {
+      "fault": "billed above contract",
+      "file": "billing.csv",
+      "record_id": "INV-3010",
+      "expected": "48.40 USD over"
+    },
+    {
+      "fault": "second invoice",
+      "file": "billing.csv",
+      "record_id": "INV-3012",
+      "expected": "full bill"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1012",
+      "expected": "1 days late"
+    },
+    {
+      "fault": "inside tolerance",
+      "file": "billing.csv",
+      "record_id": "INV-3015",
+      "expected": "no exception"
+    },
+    {
+      "fault": "stalled, not late",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1014",
+      "expected": "at risk"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1015",
+      "expected": "2 days late"
+    },
+    {
+      "fault": "missing carrier, repairable",
+      "file": "orders.csv",
+      "record_id": "ORD-1016",
+      "expected": "QUICKHAUL"
+    },
+    {
+      "fault": "billed above contract",
+      "file": "billing.csv",
+      "record_id": "INV-3019",
+      "expected": "24.20 USD over"
+    },
+    {
+      "fault": "inside tolerance",
+      "file": "billing.csv",
+      "record_id": "INV-3021",
+      "expected": "no exception"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1021",
+      "expected": "1 days late"
+    },
+    {
+      "fault": "stalled, not late",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1022",
+      "expected": "at risk"
+    },
+    {
+      "fault": "missing carrier, repairable",
+      "file": "orders.csv",
+      "record_id": "ORD-1023",
+      "expected": "NORTHLINE"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1024",
+      "expected": "2 days late"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1025",
+      "expected": "3 days late"
+    },
+    {
+      "fault": "billed above contract",
+      "file": "billing.csv",
+      "record_id": "INV-3027",
+      "expected": "27.50 USD over"
+    },
+    {
+      "fault": "late and overcharged",
+      "file": "orders.csv",
+      "record_id": "ORD-1025",
+      "expected": "both flags"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1026",
+      "expected": "4 days late"
+    },
+    {
+      "fault": "billed above contract",
+      "file": "billing.csv",
+      "record_id": "INV-3028",
+      "expected": "38.00 USD over"
+    },
+    {
+      "fault": "late and overcharged",
+      "file": "orders.csv",
+      "record_id": "ORD-1026",
+      "expected": "both flags"
+    },
+    {
+      "fault": "bill for cancelled order",
+      "file": "billing.csv",
+      "record_id": "INV-3030",
+      "expected": "full bill"
+    },
+    {
+      "fault": "cancelled but delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1029",
+      "expected": "review"
+    },
+    {
+      "fault": "late and not delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1031",
+      "expected": "2 days late"
+    },
+    {
+      "fault": "claim on on-time order",
+      "file": "billing.csv",
+      "record_id": "CLM-7003",
+      "expected": "full claim"
+    },
+    {
+      "fault": "billed above contract",
+      "file": "billing.csv",
+      "record_id": "INV-3035",
+      "expected": "33.00 USD over"
+    },
+    {
+      "fault": "second invoice",
+      "file": "billing.csv",
+      "record_id": "INV-3037",
+      "expected": "full bill"
+    },
+    {
+      "fault": "stalled, not late",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1037",
+      "expected": "at risk"
+    },
+    {
+      "fault": "inside tolerance",
+      "file": "billing.csv",
+      "record_id": "INV-3040",
+      "expected": "no exception"
+    },
+    {
+      "fault": "claim on on-time order",
+      "file": "billing.csv",
+      "record_id": "CLM-7004",
+      "expected": "full claim"
+    },
+    {
+      "fault": "inside tolerance",
+      "file": "billing.csv",
+      "record_id": "INV-3044",
+      "expected": "no exception"
+    },
+    {
+      "fault": "stalled, not late",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1043",
+      "expected": "at risk"
+    },
+    {
+      "fault": "late and delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1044",
+      "expected": "2 days late"
+    },
+    {
+      "fault": "missing carrier, repairable",
+      "file": "orders.csv",
+      "record_id": "ORD-1045",
+      "expected": "METRO_CARGO"
+    },
+    {
+      "fault": "bill for cancelled order",
+      "file": "billing.csv",
+      "record_id": "INV-3050",
+      "expected": "full bill"
+    },
+    {
+      "fault": "late and not delivered",
+      "file": "orders.csv",
+      "record_id": "ORD-1051",
+      "expected": "3 days late"
+    },
+    {
+      "fault": "stalled, not late",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1053",
+      "expected": "at risk"
+    },
+    {
+      "fault": "missing carrier, not repairable",
+      "file": "orders.csv",
+      "record_id": "ORD-1056",
+      "expected": "UNKNOWN"
+    },
+    {
+      "fault": "carrier mismatch",
+      "file": "billing.csv",
+      "record_id": "INV-3060",
+      "expected": "review"
+    },
+    {
+      "fault": "stalled and late",
+      "file": "orders.csv",
+      "record_id": "ORD-1059",
+      "expected": "3 days late"
+    },
+    {
+      "fault": "bill with no order",
+      "file": "billing.csv",
+      "record_id": "INV-3063",
+      "expected": "full bill"
+    },
+    {
+      "fault": "bill with no order",
+      "file": "billing.csv",
+      "record_id": "INV-3064",
+      "expected": "full bill"
+    },
+    {
+      "fault": "bill with no order",
+      "file": "billing.csv",
+      "record_id": "INV-3065",
+      "expected": "full bill"
+    },
+    {
+      "fault": "bill with no order",
+      "file": "billing.csv",
+      "record_id": "INV-3066",
+      "expected": "full bill"
+    },
+    {
+      "fault": "claim with no order",
+      "file": "billing.csv",
+      "record_id": "CLM-7005",
+      "expected": "full claim"
+    },
+    {
+      "fault": "tracking with no order",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50260",
+      "expected": "ORD-9201"
+    },
+    {
+      "fault": "tracking with no order",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50261",
+      "expected": "ORD-9201"
+    },
+    {
+      "fault": "tracking with no order",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50262",
+      "expected": "ORD-9214"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1015",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1027",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1029",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1038",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1045",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1054",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1057",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "events out of order",
+      "file": "tracking_events.jsonl",
+      "record_id": "ORD-1058",
+      "expected": "Delivered"
+    },
+    {
+      "fault": "identical order row",
+      "file": "orders.csv",
+      "record_id": "ORD-1027",
+      "expected": "skipped"
+    },
+    {
+      "fault": "identical order row",
+      "file": "orders.csv",
+      "record_id": "ORD-1056",
+      "expected": "skipped"
+    },
+    {
+      "fault": "identical order row",
+      "file": "orders.csv",
+      "record_id": "ORD-1012",
+      "expected": "skipped"
+    },
+    {
+      "fault": "conflicting order row",
+      "file": "orders.csv",
+      "record_id": "ORD-1057",
+      "expected": "conflicting duplicate"
+    },
+    {
+      "fault": "unreadable: impossible date",
+      "file": "orders.csv",
+      "record_id": "ORD-1061",
+      "expected": "promised_date \"31/02/2026\" is not a real date"
+    },
+    {
+      "fault": "unreadable: unknown currency",
+      "file": "orders.csv",
+      "record_id": "ORD-1062",
+      "expected": "currency \"XYZ\" is not one we can convert (EUR, INR, USD)"
+    },
+    {
+      "fault": "identical event",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50209",
+      "expected": "skipped"
+    },
+    {
+      "fault": "identical event",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50122",
+      "expected": "skipped"
+    },
+    {
+      "fault": "identical event",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50113",
+      "expected": "skipped"
+    },
+    {
+      "fault": "identical event",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50037",
+      "expected": "skipped"
+    },
+    {
+      "fault": "identical event",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50195",
+      "expected": "skipped"
+    },
+    {
+      "fault": "identical event",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50022",
+      "expected": "skipped"
+    },
+    {
+      "fault": "conflicting event",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-50155",
+      "expected": "conflicting duplicate"
+    },
+    {
+      "fault": "unreadable: unknown status",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-59001",
+      "expected": "status \"Teleported\" is not a tracking status we know"
+    },
+    {
+      "fault": "unreadable: event after as-of time",
+      "file": "tracking_events.jsonl",
+      "record_id": "EV-59002",
+      "expected": "event_time \"2027-01-04T10:00:00Z\" is after the as-of time"
+    },
+    {
+      "fault": "unreadable: broken JSON",
+      "file": "tracking_events.jsonl",
+      "record_id": "",
+      "expected": "the line is not valid JSON"
+    },
+    {
+      "fault": "unreadable: amount is not a number",
+      "file": "billing.csv",
+      "record_id": "INV-3901",
+      "expected": "amount \"one hundred\" is not a number"
+    },
+    {
+      "fault": "unreadable: missing order ID",
+      "file": "billing.csv",
+      "record_id": "INV-3902",
+      "expected": "order_id is missing"
+    }
+  ],
+  "expected_exceptions": [
+    {
+      "id": "ORP-CLM-7003",
+      "type": "orphan_or_conflict",
+      "rule": "claim_on_time_delivery",
+      "order_id": "ORD-1033"
+    },
+    {
+      "id": "ORP-CLM-7004",
+      "type": "orphan_or_conflict",
+      "rule": "claim_on_time_delivery",
+      "order_id": "ORD-1040"
+    },
+    {
+      "id": "ORP-CLM-7005",
+      "type": "orphan_or_conflict",
+      "rule": "claim_without_order",
+      "order_id": "ORD-9160"
+    },
+    {
+      "id": "ORP-INV-3058",
+      "type": "orphan_or_conflict",
+      "rule": "no_contracted_rate",
+      "order_id": "ORD-1056"
+    },
+    {
+      "id": "ORP-INV-3060",
+      "type": "orphan_or_conflict",
+      "rule": "carrier_mismatch",
+      "order_id": "ORD-1058"
+    },
+    {
+      "id": "ORP-INV-3063",
+      "type": "orphan_or_conflict",
+      "rule": "charge_without_order",
+      "order_id": "ORD-9107"
+    },
+    {
+      "id": "ORP-INV-3064",
+      "type": "orphan_or_conflict",
+      "rule": "charge_without_order",
+      "order_id": "ORD-9122"
+    },
+    {
+      "id": "ORP-INV-3065",
+      "type": "orphan_or_conflict",
+      "rule": "charge_without_order",
+      "order_id": "ORD-9135"
+    },
+    {
+      "id": "ORP-INV-3066",
+      "type": "orphan_or_conflict",
+      "rule": "charge_without_order",
+      "order_id": "ORD-9148"
+    },
+    {
+      "id": "ORP-ORD-1005",
+      "type": "orphan_or_conflict",
+      "rule": "complete_but_not_delivered",
+      "order_id": "ORD-1005"
+    },
+    {
+      "id": "ORP-ORD-1029",
+      "type": "orphan_or_conflict",
+      "rule": "cancelled_but_delivered",
+      "order_id": "ORD-1029"
+    },
+    {
+      "id": "ORP-ORD-9201",
+      "type": "orphan_or_conflict",
+      "rule": "tracking_without_order",
+      "order_id": "ORD-9201"
+    },
+    {
+      "id": "ORP-ORD-9214",
+      "type": "orphan_or_conflict",
+      "rule": "tracking_without_order",
+      "order_id": "ORD-9214"
+    },
+    {
+      "id": "OVR-INV-3003",
+      "type": "billing_overcharge",
+      "rule": "extra_bill",
+      "order_id": "ORD-1002"
+    },
+    {
+      "id": "OVR-INV-3010",
+      "type": "billing_overcharge",
+      "rule": "above_contract",
+      "order_id": "ORD-1009"
+    },
+    {
+      "id": "OVR-INV-3012",
+      "type": "billing_overcharge",
+      "rule": "extra_bill",
+      "order_id": "ORD-1010"
+    },
+    {
+      "id": "OVR-INV-3019",
+      "type": "billing_overcharge",
+      "rule": "above_contract",
+      "order_id": "ORD-1017"
+    },
+    {
+      "id": "OVR-INV-3027",
+      "type": "billing_overcharge",
+      "rule": "above_contract",
+      "order_id": "ORD-1025"
+    },
+    {
+      "id": "OVR-INV-3028",
+      "type": "billing_overcharge",
+      "rule": "above_contract",
+      "order_id": "ORD-1026"
+    },
+    {
+      "id": "OVR-INV-3030",
+      "type": "billing_overcharge",
+      "rule": "billed_but_cancelled",
+      "order_id": "ORD-1028"
+    },
+    {
+      "id": "OVR-INV-3035",
+      "type": "billing_overcharge",
+      "rule": "above_contract",
+      "order_id": "ORD-1034"
+    },
+    {
+      "id": "OVR-INV-3037",
+      "type": "billing_overcharge",
+      "rule": "extra_bill",
+      "order_id": "ORD-1035"
+    },
+    {
+      "id": "OVR-INV-3050",
+      "type": "billing_overcharge",
+      "rule": "billed_but_cancelled",
+      "order_id": "ORD-1048"
+    },
+    {
+      "id": "SLA-ORD-1003",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1003"
+    },
+    {
+      "id": "SLA-ORD-1006",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1006"
+    },
+    {
+      "id": "SLA-ORD-1007",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1007"
+    },
+    {
+      "id": "SLA-ORD-1012",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1012"
+    },
+    {
+      "id": "SLA-ORD-1015",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1015"
+    },
+    {
+      "id": "SLA-ORD-1021",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1021"
+    },
+    {
+      "id": "SLA-ORD-1024",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1024"
+    },
+    {
+      "id": "SLA-ORD-1025",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1025"
+    },
+    {
+      "id": "SLA-ORD-1026",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1026"
+    },
+    {
+      "id": "SLA-ORD-1031",
+      "type": "sla_breach",
+      "rule": "late_not_delivered",
+      "order_id": "ORD-1031"
+    },
+    {
+      "id": "SLA-ORD-1044",
+      "type": "sla_breach",
+      "rule": "late_delivered",
+      "order_id": "ORD-1044"
+    },
+    {
+      "id": "SLA-ORD-1051",
+      "type": "sla_breach",
+      "rule": "late_not_delivered",
+      "order_id": "ORD-1051"
+    },
+    {
+      "id": "SLA-ORD-1059",
+      "type": "sla_breach",
+      "rule": "late_not_delivered",
+      "order_id": "ORD-1059"
+    },
+    {
+      "id": "STL-ORD-1014",
+      "type": "stalled_shipment",
+      "rule": "stalled",
+      "order_id": "ORD-1014"
+    },
+    {
+      "id": "STL-ORD-1022",
+      "type": "stalled_shipment",
+      "rule": "stalled",
+      "order_id": "ORD-1022"
+    },
+    {
+      "id": "STL-ORD-1037",
+      "type": "stalled_shipment",
+      "rule": "stalled",
+      "order_id": "ORD-1037"
+    },
+    {
+      "id": "STL-ORD-1043",
+      "type": "stalled_shipment",
+      "rule": "stalled",
+      "order_id": "ORD-1043"
+    },
+    {
+      "id": "STL-ORD-1053",
+      "type": "stalled_shipment",
+      "rule": "stalled",
+      "order_id": "ORD-1053"
+    },
+    {
+      "id": "STL-ORD-1059",
+      "type": "stalled_shipment",
+      "rule": "stalled",
+      "order_id": "ORD-1059"
+    }
+  ],
+  "final_status": {
+    "ORD-1001": "Delivered",
+    "ORD-1002": "Delivered",
+    "ORD-1003": "Delivered",
+    "ORD-1004": "Delivered",
+    "ORD-1005": "InTransit",
+    "ORD-1006": "Delivered",
+    "ORD-1007": "Delivered",
+    "ORD-1008": "Delivered",
+    "ORD-1009": "Delivered",
+    "ORD-1010": "Delivered",
+    "ORD-1011": "Delivered",
+    "ORD-1012": "Delivered",
+    "ORD-1013": "Delivered",
+    "ORD-1014": "InTransit",
+    "ORD-1015": "Delivered",
+    "ORD-1016": "Delivered",
+    "ORD-1017": "Delivered",
+    "ORD-1018": "InTransit",
+    "ORD-1019": "Delivered",
+    "ORD-1020": "Delivered",
+    "ORD-1021": "Delivered",
+    "ORD-1022": "InTransit",
+    "ORD-1023": "Delivered",
+    "ORD-1024": "Delivered",
+    "ORD-1025": "Delivered",
+    "ORD-1026": "Delivered",
+    "ORD-1027": "Delivered",
+    "ORD-1028": "PickedUp",
+    "ORD-1029": "Delivered",
+    "ORD-1031": "Delayed",
+    "ORD-1032": "InTransit",
+    "ORD-1033": "Delivered",
+    "ORD-1034": "Delivered",
+    "ORD-1035": "Delivered",
+    "ORD-1036": "Delivered",
+    "ORD-1037": "InTransit",
+    "ORD-1038": "Delivered",
+    "ORD-1039": "Delivered",
+    "ORD-1040": "Delivered",
+    "ORD-1041": "InTransit",
+    "ORD-1042": "Delivered",
+    "ORD-1043": "InTransit",
+    "ORD-1044": "Delivered",
+    "ORD-1045": "Delivered",
+    "ORD-1046": "InTransit",
+    "ORD-1047": "InTransit",
+    "ORD-1048": "PickedUp",
+    "ORD-1049": "Delivered",
+    "ORD-1050": "Delivered",
+    "ORD-1051": "Delayed",
+    "ORD-1052": "Delivered",
+    "ORD-1053": "InTransit",
+    "ORD-1054": "Delivered",
+    "ORD-1055": "Delivered",
+    "ORD-1056": "Delivered",
+    "ORD-1057": "Delivered",
+    "ORD-1058": "Delivered",
+    "ORD-1059": "InTransit",
+    "ORD-1060": "Delivered"
+  }
+}

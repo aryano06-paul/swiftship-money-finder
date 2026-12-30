@@ -1,0 +1,7 @@
+carrier_code,service_level,contracted_rate_usd
+NORTHLINE,ground,110.00
+NORTHLINE,express,220.00
+QUICKHAUL,ground,132.00
+QUICKHAUL,express,242.00
+METRO_CARGO,ground,121.00
+METRO_CARGO,express,231.00

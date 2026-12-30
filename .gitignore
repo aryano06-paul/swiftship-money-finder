@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.db*
+private/
+.claude/
+*.pdf
+AUTOPILOT.md
+PROMPT.md
+design.png

@@ -1,0 +1,67 @@
+order_id,customer_name,tier,carrier_code,service_level,order_value,currency,promised_date,status
+ORD-1001,Marrowby Tools,Enterprise,NORTHLINE,ground,2460,USD,19/12/2026,Complete
+ORD-1002,Dovetail Toys,Standard,QUICKHAUL,ground,"₹33,333.00",INR,22/12/2026,Complete
+ORD-1003,Corvane Medical,Enterprise,NORTHLINE,ground,"4,740.00",USD,08/12/2026,Complete
+ORD-1004,Quillmark Prints,Standard,NORTHLINE,express,$540.00,USD,19/12/2026,Complete
+ORD-1005,Quillmark Prints,Standard,METRO_CARGO,ground,240,USD,01/01/2027,Complete
+ORD-1006,Quillmark Prints,Standard,QUICKHAUL,ground,$890.00,USD,7 Dec 2026,Complete
+ORD-1007,Corvane Medical,Enterprise,NORTHLINE,ground,"₹288,333.00",INR,14/12/2026,Complete
+ORD-1008,Tessaly Labs,Enterprise,METRO_CARGO,ground,"4,145.45",EUR,2026-12-15,Complete
+ORD-1009,Alderbrook Foods,Enterprise,QUICKHAUL,ground,"$2,500.00",USD,21 Dec 2026,Complete
+ORD-1010,Halden Optics,Enterprise,NORTHLINE,ground,2900,USD,20/12/2026,Complete
+ORD-1011,Fernhollow Tea,Standard,METRO_CARGO,express,445.45,EUR,07/12/2026,Complete
+ORD-1012,Lanternfish Bikes,Standard,METRO_CARGO,ground,660.00,USD,14 Dec 2026,Complete
+ORD-1013,Marrowby Tools,Enterprise,METRO_CARGO,ground,"130,000.00",INR,14 Dec 2026,Complete
+ORD-1014,Osprey Lane Candles,Standard,METRO_CARGO,express,"₹45,833.00",INR,2026-12-30,Shipped
+ORD-1015,Quillmark Prints,Standard,NORTHLINE,express,560,USD,2026-12-09,Complete
+ORD-1016,Junipero Home,Enterprise,,ground,"4,500.00",USD,2026-12-16,Complete
+ORD-1017,Fernhollow Tea,Standard,METRO_CARGO,express,"₹35,833.00",INR,2026-12-10,Complete
+ORD-1018,Quillmark Prints,Standard,QUICKHAUL,ground,180,USD,31/12/2026,Shipped
+ORD-1019,Dovetail Toys,Standard,METRO_CARGO,ground,$310.00,USD,14 Dec 2026,Complete
+ORD-1020,Osprey Lane Candles,Standard,QUICKHAUL,ground,381.82,EUR,17 Dec 2026,Complete
+ORD-1061,Fernhollow Tea,Standard,QUICKHAUL,ground,420.00,USD,31/02/2026,Processing
+ORD-1021,Marrowby Tools,Enterprise,METRO_CARGO,ground,"$2,060.00",USD,20 Dec 2026,Complete
+ORD-1022,Halden Optics,Enterprise,NORTHLINE,ground,"3,700.00",USD,31 Dec 2026,Shipped
+ORD-1023,Osprey Lane Candles,Standard,,express,"₹32,500.00",INR,10 Dec 2026,Complete
+ORD-1024,Alderbrook Foods,Enterprise,NORTHLINE,ground,"$1,920.00",USD,18/12/2026,Complete
+ORD-1025,Marrowby Tools,Enterprise,NORTHLINE,ground,"2,381.82",EUR,2026-12-22,Complete
+ORD-1026,Halden Optics,Enterprise,NORTHLINE,ground,2240,USD,17/12/2026,Complete
+ORD-1027,Junipero Home,Enterprise,METRO_CARGO,ground,3740,USD,11 Dec 2026,Complete
+ORD-1028,Kitepaper Studio,Standard,NORTHLINE,ground,"76,667.00",INR,15 Dec 2026,Cancelled
+ORD-1029,Pellworth Auto,Enterprise,QUICKHAUL,ground,1540,USD,2026-12-15,Cancelled
+ORD-1030,Kitepaper Studio,Standard,METRO_CARGO,ground,790.00,USD,2026-12-13,Cancelled
+ORD-1031,Kitepaper Studio,Standard,QUICKHAUL,express,540.00,USD,2026-12-28,Shipped
+ORD-1032,Pellworth Auto,Enterprise,QUICKHAUL,express,1260,USD,30 Dec 2026,Shipped
+ORD-1033,Wrenfield Garden,Standard,METRO_CARGO,express,€236.36,EUR,2026-12-21,Complete
+ORD-1034,Fernhollow Tea,Standard,NORTHLINE,express,250.00,USD,2026-12-11,Complete
+ORD-1035,Alderbrook Foods,Enterprise,METRO_CARGO,ground,"1,672.73",EUR,12/12/2026,Complete
+ORD-1036,Bramblewick Books,Standard,NORTHLINE,express,720.00,USD,12 Dec 2026,Complete
+ORD-1037,Pellworth Auto,Enterprise,METRO_CARGO,express,"351,667.00",INR,1 Jan 2027,Shipped
+ORD-1038,Dovetail Toys,Standard,QUICKHAUL,ground,"₹50,000.00",INR,21 Dec 2026,Complete
+ORD-1039,Osprey Lane Candles,Standard,QUICKHAUL,ground,500,USD,07/12/2026,Complete
+ORD-1040,Halden Optics,Enterprise,NORTHLINE,express,"3,160.00",USD,2026-12-21,Complete
+ORD-1062,Fernhollow Tea,Standard,QUICKHAUL,ground,515.00,XYZ,2026-12-31,Processing
+ORD-1041,Bramblewick Books,Standard,METRO_CARGO,ground,€236.36,EUR,31/12/2026,Shipped
+ORD-1042,Corvane Medical,Enterprise,NORTHLINE,ground,2920,USD,8 Dec 2026,Complete
+ORD-1043,Corvane Medical,Enterprise,QUICKHAUL,express,146667,INR,2026-12-31,Shipped
+ORD-1044,Corvane Medical,Enterprise,QUICKHAUL,ground,330000,INR,17/12/2026,Complete
+ORD-1045,Fernhollow Tea,Standard,,ground,€409.09,EUR,2026-12-16,Complete
+ORD-1046,Halden Optics,Enterprise,METRO_CARGO,ground,2400,USD,31/12/2026,Shipped
+ORD-1047,Lanternfish Bikes,Standard,NORTHLINE,ground,770.00,USD,2026-12-31,Shipped
+ORD-1048,Alderbrook Foods,Enterprise,METRO_CARGO,express,"$4,340.00",USD,15 Dec 2026,Cancelled
+ORD-1049,Tessaly Labs,Enterprise,QUICKHAUL,ground,"€3,418.18",EUR,2026-12-17,Complete
+ORD-1050,Osprey Lane Candles,Standard,QUICKHAUL,express,780.00,USD,15 Dec 2026,Complete
+ORD-1051,Corvane Medical,Enterprise,NORTHLINE,ground,3700,USD,27 Dec 2026,Shipped
+ORD-1052,Dovetail Toys,Standard,NORTHLINE,ground,68333,INR,16/12/2026,Complete
+ORD-1053,Kitepaper Studio,Standard,QUICKHAUL,express,$420.00,USD,2027-01-01,Shipped
+ORD-1054,Tessaly Labs,Enterprise,QUICKHAUL,ground,"$2,240.00",USD,2026-12-09,Complete
+ORD-1055,Osprey Lane Candles,Standard,METRO_CARGO,ground,230.00,USD,14 Dec 2026,Complete
+ORD-1056,Bramblewick Books,Standard,,express,590.91,EUR,2026-12-09,Complete
+ORD-1057,Quillmark Prints,Standard,METRO_CARGO,ground,272.73,EUR,2026-12-16,Complete
+ORD-1058,Kitepaper Studio,Standard,QUICKHAUL,ground,230,USD,19/12/2026,Complete
+ORD-1059,Quillmark Prints,Standard,NORTHLINE,ground,450,USD,27 Dec 2026,Shipped
+ORD-1060,Kitepaper Studio,Standard,QUICKHAUL,ground,310,USD,16/12/2026,Complete
+ORD-1027,Junipero Home,Enterprise,METRO_CARGO,ground,3740,USD,11 Dec 2026,Complete
+ORD-1056,Bramblewick Books,Standard,,express,590.91,EUR,2026-12-09,Complete
+ORD-1012,Lanternfish Bikes,Standard,METRO_CARGO,ground,660.00,USD,14 Dec 2026,Complete
+ORD-1057,Quillmark Prints,Standard,METRO_CARGO,ground,999.00,EUR,2026-12-29,Complete
