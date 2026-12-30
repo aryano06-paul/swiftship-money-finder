@@ -128,3 +128,21 @@ def test_dirty_feed_and_reset_over_the_api(site):
     assert site.post("/api/demo/batches", json={"file": "mine"}).status_code == 422
     assert site.post("/api/demo/reset", json={}).status_code == 200
     assert site.get("/api/summary").json() == original
+
+
+# ---- stretch 3: decisions over the API -------------------------------------------------------
+
+def test_actions_over_the_api(site):
+    url = "/api/exceptions/OVR-INV-3010"
+    total = site.get("/api/summary").json()["total_cents"]
+    assert site.post(f"{url}/actions", json={"action": "approve_dispute", "note": "ok"}).json()["new_status"] == "dispute_approved"
+    detail = site.get(url).json()
+    problem = next(p for p in detail["problems"] if p["id"] == "OVR-INV-3010")
+    assert problem["status"] == "Dispute approved" and problem["allowed_actions"] == ["mark_resolved", "escalate"]
+    assert detail["history"][0]["note"] == "ok"
+    assert site.get("/api/summary").json()["total_cents"] == total
+    assert site.post(f"{url}/actions", json={"action": "approve_dispute"}).status_code == 409
+    assert site.post(f"{url}/actions", json={"action": "delete"}).status_code == 422
+    assert site.post("/api/exceptions/NOPE-1/actions", json={"action": "escalate"}).status_code == 404
+    site.post("/api/demo/reset", json={})
+    assert site.get(url).json()["history"] == []

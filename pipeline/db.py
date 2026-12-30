@@ -109,6 +109,17 @@ CREATE TABLE IF NOT EXISTS repairs (
     new_value TEXT NOT NULL,
     evidence  TEXT NOT NULL
 );
+-- Every decision a person took. Rows are only added, never changed.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id           INTEGER PRIMARY KEY,
+    acted_at     TEXT NOT NULL,
+    exception_id TEXT NOT NULL,          -- exception IDs stay the same when the table is rebuilt
+    action       TEXT NOT NULL,
+    old_status   TEXT NOT NULL,
+    new_status   TEXT NOT NULL,
+    note         TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_exception ON audit_log(exception_id);
 -- Rebuilt from scratch on every run by reconcile.py.
 CREATE TABLE IF NOT EXISTS exceptions (
     id           TEXT PRIMARY KEY,

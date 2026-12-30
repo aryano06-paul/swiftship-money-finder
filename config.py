@@ -60,6 +60,8 @@ COLUMN_ALIASES = {
 # The live page is a public demo, so everything a visitor can add has a limit.
 MAX_RECORD_LENGTH = 2000
 MAX_REPLAYS = 200
+MAX_ACTIONS = 500
+MAX_NOTE_LENGTH = 300
 
 # How each carrier code is written for people.
 CARRIER_NAMES = {

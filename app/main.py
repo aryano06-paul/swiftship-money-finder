@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 import config
 from app.views import list_item, order_detail, quarantine_list
 from pipeline import db
+from pipeline.audit import record_action
 from pipeline.diagnose import dispute_email
 from pipeline.normalize import day_text, time_text
 from pipeline.reconcile import carrier_name
@@ -173,6 +174,18 @@ def exception_dispute_email(conn: Database, exception_id: ExceptionId) -> dict:
     if row["type"] != "billing_overcharge":
         raise HTTPException(400, "A dispute email is only for a billing overcharge")
     return {**dispute_email(conn, exception_id), "amount_cents": row["amount_cents"]}
+
+
+class Action(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["approve_dispute", "mark_resolved", "escalate"]
+    note: str = Field(default="", max_length=config.MAX_NOTE_LENGTH)
+
+
+@app.post("/api/exceptions/{exception_id}/actions")
+def act(conn: Database, exception_id: ExceptionId, chosen: Action) -> dict:
+    with one_change_at_a_time, readable_errors():
+        return record_action(conn, exception_id, chosen.action, chosen.note)
 
 
 @app.get("/api/quarantine")

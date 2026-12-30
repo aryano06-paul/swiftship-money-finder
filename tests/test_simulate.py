@@ -84,7 +84,7 @@ def test_reset_brings_back_the_original_data(built, tmp_path):
     assert demo_state(live)["batches"] == 1 and demo_state(live)["fixes"] == 1
     reset_demo(live)
     assert summarize(live) == summarize(built)
-    assert demo_state(live) == {"batches": 0, "max_batches": 3, "fixes": 0}
+    assert demo_state(live) == {"batches": 0, "max_batches": 3, "fixes": 0, "actions": 0}
     live.close()
 
 

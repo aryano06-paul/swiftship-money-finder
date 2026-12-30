@@ -4,6 +4,7 @@ import json
 import sqlite3
 from datetime import date
 
+from pipeline.audit import STATUS_NAMES, allowed_actions, current_status, history
 from pipeline.normalize import day_text, money, time_text, to_usd, usd_text
 from pipeline.reconcile import carrier_name, event_order, event_time, status_words
 
@@ -15,8 +16,10 @@ def list_item(row: sqlite3.Row) -> dict:
     return {**{name: row[name] for name in names}, "carrier": carrier_name(row["carrier_code"])}
 
 
-def problem_details(row: sqlite3.Row) -> dict:
-    return {**list_item(row), "explanation": row["explanation"], "calculation": json.loads(row["calculation"])}
+def problem_details(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    status = current_status(conn, row["id"])
+    return {**list_item(row), "explanation": row["explanation"], "calculation": json.loads(row["calculation"]),
+            "status": STATUS_NAMES[status], "allowed_actions": allowed_actions(row["type"], status)}
 
 
 def cell(text: str, differs: bool = False) -> dict:
@@ -100,8 +103,9 @@ def order_detail(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
                    "amount_text": usd_text(to_usd(b["amount_cents"], b["currency"])),
                    "original_amount_text": money(b["amount_cents"], b["currency"])} for b in bills],
         "comparison": comparison(order, events, bills, rate[0] if rate else None, {p["rule"] for p in problems}),
-        "problems": [problem_details(p) for p in problems],
+        "problems": [problem_details(conn, p) for p in problems],
         "total_cents": sum(p["amount_cents"] for p in problems),
+        "history": history(conn, order_id),
         "raw_records": raw_records(conn, {"orders": [order] if order else [], "tracking_events": events, "billing_records": bills}),
     }
 

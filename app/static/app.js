@@ -101,6 +101,15 @@ function drawTop(summary, filters) {
       `(${summary.traced_percent}%) in these records. Manual spreadsheet time is not counted.`;
 }
 
+/** Open and resolved money side by side, once anyone has decided anything. */
+function drawDecisions(summary) {
+  const names = { open: "Open", dispute_approved: "Dispute approved", escalated: "Escalated", resolved: "Resolved" };
+  const line = byId("decisions");
+  line.hidden = summary.demo.actions === 0;
+  line.textContent = Object.entries(names).filter(([key]) => key === "open" || key === "resolved" || summary.by_status[key] > 0)
+    .map(([key, name]) => `${name}: ${money(summary.by_status[key])}`).join(". ") + ".";
+}
+
 function drawCards(summary, filters) {
   const biggest = Math.max(...Object.values(summary.by_type).map((part) => part.amount_cents));
   const notes = {
@@ -246,6 +255,7 @@ function drawPanel(detail) {
   if (order?.repair) {
     parts.push(el("p", { class: "quiet assumption" }, `The order file had no carrier. We filled in ${order.carrier} because ${order.repair}.`));
   }
+  parts.push(actionSection(detail));
   if (detail.tracking_events.length) {
     parts.push(el("h3", {}, "Tracking updates"), el("ul", { class: "times" }, ...detail.tracking_events.map((event) =>
       el("li", {}, el("span", {}, event.status), el("span", {}, event.time_text)))));
@@ -272,6 +282,36 @@ function assumption(detail) {
     return `Counting ${share(rules.stalled_share)} of the order value as at risk is our assumption.`;
   }
   return "";
+}
+
+const ACTION_NAMES = { approve_dispute: "Approve dispute", mark_resolved: "Mark resolved", escalate: "Escalate" };
+
+/** Buttons for each problem, one optional note, and the history. */
+function actionSection(detail) {
+  const note = el("input", { type: "text", maxlength: "300", id: "action-note" });
+  const result = el("p", { role: "status" });
+  const act = async (problem, action) => {
+    try {
+      await post(`/api/exceptions/${encodeURIComponent(problem.id)}/actions`, { action, note: note.value });
+      await refresh();
+    } catch (error) {
+      result.textContent = error.message;
+    }
+  };
+  const rows = detail.problems.map((problem) => el("div", { class: "decision", "data-problem": problem.id },
+    el("p", {}, `${problem.problem}: `, el("strong", {}, problem.status)),
+    el("div", { class: "actions" }, ...problem.allowed_actions.map((action) =>
+      el("button", { type: "button", class: "secondary small", onclick: () => act(problem, action) }, ACTION_NAMES[action])))));
+  const past = detail.history.map((entry) => el("li", {},
+    `${new Date(entry.acted_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC: ` +
+    `${entry.problem}, ${entry.old_status.toLowerCase()} to ${entry.new_status.toLowerCase()}${entry.note ? `. Note: ${entry.note}` : ""}`));
+  return el("section", {},
+    el("h3", {}, "Decide what happens next"),
+    el("p", { class: "quiet" }, "This only records your decision. Nothing is sent, and the totals do not change."),
+    el("label", { class: "note" }, "Note (optional)", note),
+    ...rows, result,
+    past.length ? el("h3", {}, "History") : null,
+    past.length ? el("ol", { class: "history quiet" }, ...past) : null);
 }
 
 function rawSection(records) {
@@ -393,9 +433,10 @@ function drawDemo(demo) {
   const parts = [
     demo.batches && count(demo.batches, "simulated batch", "simulated batches"),
     demo.fixes && count(demo.fixes, "fixed record", "fixed records"),
+    demo.actions && count(demo.actions, "decision", "decisions"),
   ].filter(Boolean);
   byId("changed").hidden = parts.length === 0;
-  byId("changed").textContent = `The demo data has changed: ${parts.join(" and ")}. ` +
+  byId("changed").textContent = `The demo data has changed: ${parts.join(", ")}. ` +
     "The written diagnosis and the two emails in the project still describe the original sample data.";
   const left = demo.max_batches - demo.batches;
   byId("simulate").disabled = left === 0;
@@ -464,6 +505,7 @@ async function refresh() {
     drawSide(everything);
     drawCarrierOptions(everything, filters.carrier);
     drawTop(summary, filters);
+    drawDecisions(summary);
     drawCards(summary, filters);
     drawBars(summary);
     drawFooter(everything);

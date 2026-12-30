@@ -4,6 +4,7 @@ import sqlite3
 from decimal import ROUND_HALF_UP, Decimal
 
 import config
+from pipeline.audit import LATEST_STATUS
 from pipeline.reconcile import carrier_name
 
 TYPES = ["sla_breach", "billing_overcharge", "stalled_shipment", "orphan_or_conflict"]
@@ -43,6 +44,15 @@ def late_rates(conn: sqlite3.Connection, carrier: str | None = None, tier: str |
                                         "percent": rounded_percent(row["late"], row["orders"])} for row in rows}
     late, orders = (sum(row[key] for row in by_carrier.values()) for key in ("late", "orders"))
     return {"late": late, "orders": orders, "percent": rounded_percent(late, orders), "by_carrier": by_carrier}
+
+
+def totals_by_status(conn: sqlite3.Connection, where: str, values: list[str]) -> dict[str, int]:
+    """The same total, split by what people decided. Statuses never change the total itself."""
+    found = dict(conn.execute(f"""
+        SELECT COALESCE(s.status, 'open'), SUM(amount_cents) FROM exceptions
+        LEFT JOIN ({LATEST_STATUS}) s ON s.exception_id = exceptions.id
+        WHERE {where} GROUP BY 1""", values).fetchall())
+    return {name: found.get(name, 0) for name in ("open", "dispute_approved", "escalated", "resolved")}
 
 
 def fix_text(kind: str, carrier: str, tier: str | None) -> str:
@@ -88,6 +98,7 @@ def summarize(conn: sqlite3.Connection, carrier: str | None = None, tier: str | 
         "by_group": {name: by_group.get(name, nothing) for name in GROUPS},
         "by_carrier": totals_by(conn, "carrier_code", where, values),
         "by_type_and_carrier": [dict(row) for row in matrix],
+        "by_status": totals_by_status(conn, where, values),
         "late": late_rates(conn, carrier, tier),
         "overcharges_cents": by_type.get("billing_overcharge", nothing)["amount_cents"],
         "quarantined": conn.execute("SELECT COUNT(*) FROM quarantine WHERE status = 'open'").fetchone()[0],

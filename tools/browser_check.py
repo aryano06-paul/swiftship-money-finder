@@ -247,6 +247,31 @@ def check_replay(browser: Browser, address: str, conn: sqlite3.Connection) -> No
     page.close()
 
 
+def check_actions(browser: Browser, address: str, conn: sqlite3.Connection) -> None:
+    """Approve a dispute, then mark it resolved. The total must stay the same."""
+    page = browser.new_page(viewport={"width": 1440, "height": 1060})
+    problems = watch_for_errors(page)
+    page.goto(address)
+    wait_until_ready(page)
+    row = conn.execute("SELECT * FROM exceptions WHERE type = 'billing_overcharge' ORDER BY amount_cents DESC").fetchone()
+    total = page.inner_text("#total")
+    open_order(page, row["order_id"])
+    decision = page.locator(f"[data-problem='{row['id']}']")
+    page.fill("#action-note", "<b>checked with finance</b>")
+    decision.get_by_role("button", name="Approve dispute").click()
+    expect(decision).to_contain_text("Dispute approved")
+    check("<b>checked with finance</b>" in page.inner_text(".history"), "the note is shown as plain text")
+    decision.get_by_role("button", name="Mark resolved").click()
+    expect(decision.locator("strong")).to_have_text("Resolved")
+    check(decision.get_by_role("button").count() == 0, "a resolved problem has no more buttons")
+    check(page.locator(".history li").count() == 2, "the history has both steps")
+    check(page.inner_text("#total") == total, "the total does not change")
+    check(f"Resolved: {money(row['amount_cents'])}" in page.inner_text("#decisions"), "resolved money is shown separately")
+    page.locator("#panel").screenshot(path=SHOTS / "laptop_actions.png")
+    check(problems == [], f"browser console errors: {problems}")
+    page.close()
+
+
 def check_dirty_feed(browser: Browser, address: str, conn: sqlite3.Connection, original_total: int) -> None:
     """Push every batch, then reset."""
     page = browser.new_page(viewport={"width": 1440, "height": 1060})
@@ -297,6 +322,8 @@ def main() -> int:
                 original_total = summarize(conn)["total_cents"]
                 check_replay(browser, address, conn)
                 print("OK    fix and replay")
+                check_actions(browser, address, conn)
+                print("OK    actions and history")
                 check_dirty_feed(browser, address, conn, original_total)
                 print("OK    dirty feed and reset")
                 check_failure_states(browser, address)
