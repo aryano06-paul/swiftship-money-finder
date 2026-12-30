@@ -3,101 +3,102 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SwiftShip money finder</title>
-  <meta name="description" content="Where SwiftShip loses money, and what to fix first. Sample data.">
+  <title>SwiftShip</title>
+  <meta name="description" content="Where SwiftShip loses money, and what to do first. Sample data.">
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <aside class="side"><div class="side-inner">
-    <p class="brand">SwiftShip money finder</p>
-    <h1 id="headline" class="headline">Reading the records</h1>
-    <section aria-labelledby="fixes-title">
-      <h2 id="fixes-title" class="small-title">Fix these first (worth up to)</h2>
-      <p class="quiet">In a month like this one. Late penalties you already owe cannot be won back.</p>
-      <ol id="fixes" class="fixes"></ol>
-    </section>
-    <section class="set-aside" aria-labelledby="set-aside-title">
-      <h2 id="set-aside-title" class="small-title">Records set aside</h2>
-      <p class="quiet">We could not use these safely. Someone needs to check them.</p>
-      <button type="button" class="link" id="open-quarantine">See the reasons</button>
-    </section>
-  </div></aside>
+  <header class="bar">
+    <nav aria-label="Pages">
+      <a href="#overview" data-page="overview">Overview</a>
+      <a href="#problems" data-page="problems">Problems</a>
+      <a href="#fix" data-page="fix">Records to fix</a>
+    </nav>
+    <p class="brand">SwiftShip</p>
+  </header>
 
-  <main>
-    <div id="page-error" class="notice" role="alert" hidden></div>
+  <main aria-busy="true">
+    <p id="page-error" class="notice" role="alert" hidden></p>
+    <p id="changed" class="notice" hidden></p>
 
-    <header class="top">
-      <div>
-        <p class="quiet" id="total-label">Total at risk (sample data)</p>
-        <p class="total" id="total">&nbsp;</p>
-      </div>
+    <!-- Page 1: where is the money going? -->
+    <section id="overview" class="page" aria-labelledby="headline">
+      <h1 id="headline" tabindex="-1">Reading the records</h1>
+      <p class="total" id="total">&nbsp;</p>
+      <p class="quiet" id="total-label">at risk (sample data)</p>
+      <div class="split" id="split" aria-hidden="true"></div>
       <dl class="groups" id="groups"></dl>
-    </header>
-    <p class="estimate" id="estimate">&nbsp;</p>
-    <p class="estimate" id="decisions" hidden></p>
-    <p class="notice changed" id="changed" hidden></p>
 
-    <section class="cards" id="cards" aria-label="Problems by type"></section>
+      <h2>Do these first</h2>
+      <ol class="fixes" id="fixes"></ol>
 
-    <div class="work">
-      <section class="problems" aria-labelledby="problems-title">
-        <div class="problems-head">
-          <h2 id="problems-title">Problems</h2>
-          <form class="filters" id="filters">
-            <label><span class="hidden-label">Carrier</span>
-              <select name="carrier"><option value="">All carriers</option></select></label>
-            <label><span class="hidden-label">Customer type</span>
-              <select name="tier">
-                <option value="">All customers</option>
-                <option value="Enterprise">Enterprise</option>
-                <option value="Standard">Standard</option>
-              </select></label>
-            <label><span class="hidden-label">Problem type</span>
-              <select name="type">
-                <option value="">All problems</option>
-                <option value="sla_breach">Late delivery</option>
-                <option value="billing_overcharge">Overcharged</option>
-                <option value="stalled_shipment">Stuck in transit</option>
-                <option value="orphan_or_conflict">No match or conflict</option>
-              </select></label>
-          </form>
+      <h2>At a glance</h2>
+      <div class="tiles" id="tiles"></div>
+
+      <details class="more">
+        <summary>See the breakdown</summary>
+        <div class="breakdown">
+          <div><h3>By problem</h3><ul class="lines" id="by-type"></ul></div>
+          <div><h3>By carrier</h3><ul class="lines" id="by-carrier"></ul></div>
         </div>
-        <button type="button" class="link inset" id="clear-filters" hidden>Clear filters</button>
-        <div class="table-box" id="table-box">
-          <table class="list">
-            <thead><tr><th>Order</th><th>Customer</th><th>Carrier</th><th>What went wrong</th><th class="amount">At risk</th></tr></thead>
-            <tbody id="rows"></tbody>
-          </table>
+      </details>
+      <details class="more">
+        <summary>How sure are we?</summary>
+        <ul class="notes" id="notes"></ul>
+      </details>
+    </section>
+
+    <!-- Page 2: which orders? -->
+    <section id="problems" class="page" aria-labelledby="problems-title" hidden>
+      <h1 id="problems-title" tabindex="-1">Problems</h1>
+      <p id="list-note" aria-live="polite">Loading</p>
+      <form class="filters" id="filters">
+        <label>Problem
+          <select name="type">
+            <option value="">All problems</option>
+            <option value="sla_breach">Late</option>
+            <option value="billing_overcharge">Overcharged</option>
+            <option value="stalled_shipment">Stuck</option>
+            <option value="orphan_or_conflict">Does not match</option>
+          </select></label>
+        <label>Carrier
+          <select name="carrier"><option value="">All carriers</option></select></label>
+        <label>Customer
+          <select name="tier">
+            <option value="">All customers</option>
+            <option value="Enterprise">Enterprise</option>
+            <option value="Standard">Standard</option>
+          </select></label>
+        <button type="button" class="link" id="clear-filters" hidden>Clear filters</button>
+      </form>
+      <ul class="rows" id="rows"></ul>
+      <button type="button" class="secondary" id="show-all" hidden></button>
+    </section>
+
+    <!-- Page 3: one order -->
+    <section id="order" class="page" aria-live="polite" hidden></section>
+
+    <!-- Page 4: records we could not use -->
+    <section id="fix" class="page" aria-labelledby="fix-title" hidden>
+      <h1 id="fix-title" tabindex="-1">Records to fix</h1>
+      <p id="fix-intro">We could not use these records safely, so they are not in the total. Correct one to add it.</p>
+      <p id="fix-result" class="result" role="status"></p>
+      <ul class="rows" id="fix-list"></ul>
+
+      <section class="demo" aria-labelledby="demo-title">
+        <h2 id="demo-title">Try it with messy new data</h2>
+        <p>Load a small batch of bad records and watch what happens. Everyone with this link shares the same demo.</p>
+        <div class="buttons">
+          <button type="button" class="secondary" id="simulate">Simulate dirty feed</button>
+          <button type="button" class="link" id="open-reset">Reset demo data</button>
         </div>
-        <p class="quiet inset" id="list-note" aria-live="polite">Loading the problems</p>
-        <button type="button" class="link inset" id="show-all" hidden></button>
-        <section class="inset by-carrier" aria-labelledby="carrier-title">
-          <h2 id="carrier-title" class="small-title">At risk by carrier</h2>
-          <div class="bars" id="bars"></div>
-        </section>
-        <section class="panel demo" id="demo" aria-labelledby="demo-title">
-          <h2 id="demo-title" class="small-title">Try it with messy new data</h2>
-          <p class="quiet">Push a small batch of bad records through the same checks. This is a shared demo: everyone
-            with the link sees the same data and can change it.</p>
-          <div class="dialog-buttons">
-            <button type="button" class="secondary" id="simulate">Simulate dirty feed</button>
-            <button type="button" class="link" id="open-reset">Reset demo data</button>
-          </div>
-          <div id="demo-result" role="status"></div>
-        </section>
+        <div id="demo-result" role="status"></div>
       </section>
-
-      <div class="right">
-        <section class="panel" id="panel" aria-live="polite" tabindex="-1" aria-label="Selected order">
-          <p class="quiet">Loading the first problem</p>
-        </section>
-      </div>
-    </div>
-    <footer class="quiet" id="footer"></footer>
+    </section>
   </main>
 
   <dialog id="email-dialog" aria-labelledby="email-title">
@@ -106,26 +107,17 @@
     <p id="email-to"></p>
     <p id="email-subject"></p>
     <pre id="email-body" class="letter" tabindex="0"></pre>
-    <div class="dialog-buttons">
+    <div class="buttons">
       <button type="button" class="primary" id="copy-email">Copy</button>
       <button type="button" class="secondary" data-close>Close</button>
       <span id="copy-result" role="status"></span>
     </div>
   </dialog>
 
-  <dialog id="quarantine-dialog" class="wide" aria-labelledby="quarantine-title">
-    <h2 id="quarantine-title" tabindex="-1" autofocus>Records set aside</h2>
-    <p class="quiet">Nothing was thrown away. Each record is kept exactly as it arrived, with the reason we could not use it.
-      A record we can read but that matches no order is not here. It is in the problem list.</p>
-    <p id="quarantine-result" class="result" role="status"></p>
-    <div id="quarantine-list"></div>
-    <div class="dialog-buttons"><button type="button" class="secondary" data-close>Close</button></div>
-  </dialog>
-
   <dialog id="reset-dialog" aria-labelledby="reset-title">
     <h2 id="reset-title" tabindex="-1" autofocus>Reset the demo data?</h2>
     <p>This removes every simulated batch, fix and decision, for everyone using this page. The original sample data comes back.</p>
-    <div class="dialog-buttons">
+    <div class="buttons">
       <button type="button" class="primary" id="confirm-reset">Reset</button>
       <button type="button" class="secondary" data-close>Keep the data</button>
     </div>

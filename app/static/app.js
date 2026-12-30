@@ -1,15 +1,21 @@
 "use strict";
-// The page asks the API for everything. It adds no figures of its own.
+// Four simple pages: overview, problems, one order, records to fix. The address (#problems) says which one is open.
+// The page asks the API for everything and adds no figures of its own.
 // All data goes in through textContent, never as HTML, so a raw record cannot run code.
 
-const ROWS_AT_FIRST = 9;
+const ROWS_AT_FIRST = 10;
 const TYPE_NAMES = {
-  sla_breach: "Late delivery",
+  sla_breach: "Late",
   billing_overcharge: "Overcharged",
-  stalled_shipment: "Stuck in transit",
-  orphan_or_conflict: "No match or conflict",
+  stalled_shipment: "Stuck",
+  orphan_or_conflict: "Does not match",
 };
-const state = { everything: null, groups: [], selected: null, showAll: false, request: 0 };
+const GROUPS = [
+  ["lost", "Already lost", "Late penalties so far"],
+  ["claim_back", "Can claim back", "From carriers"],
+  ["prevent", "Can still save", "Stuck packages, refund claims"],
+];
+const state = { summary: null, allGroups: [], showAll: false, request: 0 };
 
 const byId = (id) => document.getElementById(id);
 
@@ -48,125 +54,86 @@ const post = (path, body) =>
   api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 function showError(error) {
-  const box = byId("page-error");
-  box.textContent = error.message;
-  box.hidden = false;
+  byId("page-error").textContent = error.message;
+  byId("page-error").hidden = false;
 }
 
-// ---- left side: always about the whole company -----------------------------------------
+/** A folded section: only its title shows until someone opens it. */
+const more = (title, ...children) => el("details", { class: "more" }, el("summary", {}, title), el("div", {}, ...children));
+
+const listLine = (left, right) => el("li", {}, el("span", {}, left), el("span", {}, right));
+
+// ---- page 1: overview, always about the whole company ----------------------------------------
 
 function headlineText(summary) {
-  const types = Object.entries(summary.by_type).sort((a, b) => b[1].amount_cents - a[1].amount_cents);
   if (summary.total_cents === 0) return "We found no money at risk in these records.";
+  const [type] = Object.entries(summary.by_type).sort((a, b) => b[1].amount_cents - a[1].amount_cents)[0];
   const first = {
-    sla_breach: "Late deliveries are costing you the most.",
-    billing_overcharge: "Carrier overcharges are costing you the most.",
+    sla_breach: "Late deliveries cost you the most.",
+    billing_overcharge: "Carrier overcharges cost you the most.",
     stalled_shipment: "Stuck packages are your biggest risk.",
     orphan_or_conflict: "Records that do not match are your biggest risk.",
-  }[types[0][0]];
-  const carriers = Object.entries(summary.late.by_carrier)
-    .filter(([code]) => code !== "UNKNOWN")
+  }[type];
+  const carriers = Object.entries(summary.late.by_carrier).filter(([code]) => code !== "UNKNOWN")
     .sort((a, b) => b[1].late / b[1].orders - a[1].late / a[1].orders);
   if (!carriers.length || carriers[0][1].late === 0) return first;
   const [code, worst] = carriers[0];
-  const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-  const rank = carriers.length > 1 ? `, the worst rate of your ${numbers[carriers.length] || carriers.length} carriers` : "";
-  return `${first} ${summary.carrier_names[code]} is late on ${worst.late} of ${worst.orders} orders${rank}.`;
+  return `${first} ${summary.carrier_names[code]} is late most often: ${worst.late} of ${worst.orders} orders.`;
 }
 
-function drawSide(summary) {
+function drawOverview(summary) {
   byId("headline").textContent = headlineText(summary);
-  byId("fixes").replaceChildren(...summary.top_fixes.map((fix) =>
-    el("li", {}, el("span", {}, fix.action), el("strong", {}, money(fix.amount_cents)))));
-  byId("set-aside-title").textContent = `${count(summary.quarantined, "record", "records")} set aside`;
-}
-
-// ---- top and cards: follow the filters -----------------------------------------------------
-
-function drawTop(summary, filters) {
-  const names = [filters.carrier && summary.carrier_names[filters.carrier], filters.tier, TYPE_NAMES[filters.type]].filter(Boolean);
-  const filtered = names.length > 0;
-  byId("total-label").textContent = `${filtered ? `At risk for ${names.join(", ")}` : "Total at risk"}, ${summary.period} (sample data)`;
   byId("total").textContent = money(summary.total_cents);
-  const groups = [
-    ["Already lost", "lost", "late penalties so far"],
-    ["Can claim back", "claim_back", "from carriers"],
-    ["Can still prevent", "prevent", "stuck packages, claims"],
-  ];
-  byId("groups").replaceChildren(...groups.map(([title, key, note]) => el("div", {},
-    el("dt", {}, title), el("dd", {}, money(summary.by_group[key].amount_cents), el("div", { class: "quiet" }, note)))));
-  byId("estimate").textContent = filtered
-    ? `This is part of the ${money(state.everything.total_cents)} total. Clear the filters to see all of it.`
-    : `You estimated ${money(summary.estimate_cents).replace(".00", "")} a month. These records show ${money(summary.total_cents)} at risk, ` +
-      `which is ${summary.traced_percent}% of that. Manual spreadsheet time is not counted. ` +
-      `${money(summary.assumed_cents)} of it uses penalty and risk rates we assumed, so please check your contracts.`;
-}
-
-/** Open and resolved money side by side, once anyone has decided anything. */
-function drawDecisions(summary) {
-  const names = { open: "Open", dispute_approved: "Dispute approved", escalated: "Escalated", resolved: "Resolved" };
-  const line = byId("decisions");
-  line.hidden = summary.demo.actions === 0;
-  line.textContent = Object.entries(names).filter(([key]) => key === "open" || key === "resolved" || summary.by_status[key] > 0)
-    .map(([key, name]) => `${name}: ${money(summary.by_status[key])}`).join(". ") + ".";
-}
-
-function drawCards(summary, filters) {
-  const biggest = Math.max(...Object.values(summary.by_type).map((part) => part.amount_cents));
-  const notes = {
-    sla_breach: () => `${summary.late.late} of ${summary.late.orders} orders late (${summary.late.percent}%)`,
-    billing_overcharge: (n) => `${count(n, "bill", "bills")} to dispute`,
-    stalled_shipment: (n) => `${count(n, "package", "packages")}, ${summary.stalled_hours}+ hours`,
-    orphan_or_conflict: (n) => `${count(n, "record", "records")} to question`,
-  };
-  byId("cards").replaceChildren(...Object.entries(summary.by_type).map(([type, part]) => {
-    const hiddenByFilter = filters.type && filters.type !== type;
-    const highlight = biggest > 0 && part.amount_cents === biggest;
-    // Each card is also a button that shows only its own problems.
-    return el("button", {
-      type: "button", class: highlight ? "card biggest" : "card", "aria-pressed": String(filters.type === type),
-      onclick: () => {
-        byId("filters").elements.type.value = filters.type === type ? "" : type;
-        refresh();
-      },
-    }, el("span", { class: "card-title" }, TYPE_NAMES[type]),
-      el("span", { class: "value" }, hiddenByFilter ? "Hidden" : money(part.amount_cents)),
-      el("span", { class: "quiet" }, hiddenByFilter ? "by your filter" : notes[type](part.count)));
+  byId("total-label").textContent = `at risk in ${summary.period} (sample data). Penalty rates are our assumption.`;
+  byId("split").replaceChildren(...GROUPS.map(([key]) => {
+    const part = el("div", { class: key });
+    part.style.flexGrow = summary.by_group[key].amount_cents;
+    return part;
   }));
+  byId("groups").replaceChildren(...GROUPS.map(([key, title, note]) => el("div", { class: `is-${key}` },
+    el("dt", {}, title), el("dd", {}, money(summary.by_group[key].amount_cents)), el("dd", {}, note))));
+  byId("fixes").replaceChildren(...summary.top_fixes.map((fix) =>
+    el("li", {}, el("span", {}, fix.action), el("span", {}, `up to ${money(fix.amount_cents)}`))));
+  const tile = (href, title, value, note) =>
+    el("a", { class: "tile", href }, el("span", {}, title), el("strong", {}, value), el("span", { class: "quiet" }, note));
+  byId("tiles").replaceChildren(
+    tile("#problems/sla_breach", "Late orders", `${summary.late.percent}%`, `${summary.late.late} of ${summary.late.orders} orders`),
+    tile("#problems/billing_overcharge", "Overcharges found", money(summary.overcharges_cents),
+      count(summary.by_type.billing_overcharge.count, "bill", "bills")),
+    tile("#fix", "Records to fix", String(summary.quarantined), "Not in the total yet"));
+  byId("by-type").replaceChildren(...Object.entries(summary.by_type).map(([type, part]) =>
+    listLine(TYPE_NAMES[type], money(part.amount_cents))));
+  byId("by-carrier").replaceChildren(...Object.entries(summary.by_carrier)
+    .filter(([code, part]) => code !== "UNKNOWN" || part.amount_cents > 0)
+    .sort((a, b) => b[1].amount_cents - a[1].amount_cents)
+    .map(([code, part]) => {
+      const late = summary.late.by_carrier[code];
+      return listLine(summary.carrier_names[code], `${money(part.amount_cents)}${late ? `, ${late.late} of ${late.orders} late` : ""}`);
+    }));
+  const statuses = summary.by_status;
+  byId("notes").replaceChildren(...[
+    `You estimated ${money(summary.estimate_cents).replace(".00", "")} a month. These records show ${summary.traced_percent}% of that. ` +
+      "Time spent on spreadsheets is not counted.",
+    `${money(summary.assumed_cents)} of the total uses penalty and risk rates that we assumed. Please check them against your contracts.`,
+    "Penalties you already owe cannot be won back. The amounts beside the three actions show what a month like this one costs.",
+    "The late rate includes orders that are still on their way and not due yet.",
+    summary.demo.actions > 0 &&
+      `Decisions so far: ${money(statuses.resolved)} is marked resolved, ${money(summary.total_cents - statuses.resolved)} is still open.`,
+    `This is sample data as of ${summary.as_of_text}. The companies are invented.`,
+  ].filter(Boolean).map((text) => el("li", {}, text)));
 }
 
-function drawBars(summary) {
-  const rows = Object.keys(summary.carrier_names)
-    .map((code) => ({
-      name: summary.carrier_names[code],
-      cents: summary.by_carrier[code]?.amount_cents ?? 0,
-      late: summary.late.by_carrier[code],
-      known: code !== "UNKNOWN",
-    }))
-    .filter((row) => row.known || row.cents > 0)
-    .sort((a, b) => b.cents - a.cents);
-  document.querySelector(".by-carrier").hidden = rows.length === 0;
-  const most = Math.max(1, ...rows.map((row) => row.cents));
-  byId("bars").replaceChildren(...rows.map((row, index) => {
-    const bar = el("div", { class: index === 0 && row.cents > 0 ? "bar most" : "bar" });
-    bar.style.width = `${(row.cents / most) * 100}%`;
-    return el("div", {},
-      el("div", { class: "bar-head" }, el("span", {}, row.name), el("span", {}, money(row.cents))), bar,
-      el("p", { class: "quiet" }, row.late ? `${row.late.late} of ${row.late.orders} orders late` : "No orders in this view"));
-  }));
-}
-
-// ---- the problem list -------------------------------------------------------------------------
+// ---- page 2: the problem list -------------------------------------------------------------------
 
 /** One row per order: two problems on one order are shown together with the combined amount. */
 function groupByOrder(exceptions) {
   const groups = new Map();
   for (const item of exceptions) {
     if (!groups.has(item.order_id)) groups.set(item.order_id, { ...item, amount_cents: 0, problems: [] });
-    // Two problems on one order can involve two carriers.
     const group = groups.get(item.order_id);
     group.amount_cents += item.amount_cents;
     group.problems.push(item);
+    // Two problems on one order can involve two carriers.
     group.carrier = [...new Set(group.problems.map((problem) => problem.carrier))].join(", ");
   }
   return [...groups.values()].sort((a, b) => b.amount_cents - a.amount_cents);
@@ -182,128 +149,117 @@ function describe(group) {
   return group.problems.map(({ problem }, index) => (index ? problem[0].toLowerCase() + problem.slice(1) : problem)).join(" and ");
 }
 
-function drawRows() {
-  const shown = state.showAll ? state.groups : state.groups.slice(0, ROWS_AT_FIRST);
-  byId("rows").replaceChildren(...shown.map((group) => {
-    const selected = group.order_id === state.selected;
-    return el("tr", { class: selected ? "selected" : null },
-      el("td", {}, el("button", {
-        type: "button", class: "row-button", "aria-pressed": String(selected), "data-id": group.id,
-        "aria-label": `${group.order_id}, ${describe(group)}, ${money(group.amount_cents)}`,
-        onclick: () => select(group, true),
-      }, group.order_id)),
-      el("td", {}, group.tier || "No order"),
-      el("td", {}, group.carrier),
-      el("td", {}, describe(group), group.problems.every((item) => item.status === "resolved") ? " (resolved)" : ""),
-      el("td", { class: "amount" }, group.amount_cents === 0 ? "To check" : money(group.amount_cents)));
-  }));
-  const total = state.groups.length;
-  byId("list-note").textContent = total === 0
-    ? "No problems match these filters."
-    : `Showing ${shown.length} of ${count(total, "order", "orders")} with problems, highest amount first. ` +
-      `As of ${state.everything.as_of_text}.`;
-  const more = byId("show-all");
-  more.hidden = total <= ROWS_AT_FIRST;
-  more.textContent = state.showAll ? "Show fewer" : `Show all ${total}`;
+function currentFilters() {
+  return Object.fromEntries([...new FormData(byId("filters"))].filter(([, value]) => value));
 }
 
-// ---- the right panel -----------------------------------------------------------------------------
-
-async function select(group, byPerson = false) {
-  state.selected = group.order_id;
-  for (const button of document.querySelectorAll(".row-button")) {
-    const selected = button.textContent === group.order_id;
-    button.setAttribute("aria-pressed", String(selected));
-    button.closest("tr").classList.toggle("selected", selected);
-  }
-  const panel = byId("panel");
-  try {
-    const detail = await api(`/api/exceptions/${encodeURIComponent(group.id)}`);
-    if (state.selected !== group.order_id) return; // the person already chose another row
-    drawPanel(detail);
-    panel.scrollTop = 0;
-  } catch (error) {
-    panel.replaceChildren(el("h2", {}, group.order_id), el("p", { role: "alert" }, error.message));
-  }
-  if (byPerson && window.matchMedia("(max-width: 1240px)").matches) {
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    panel.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
-    panel.focus({ preventScroll: true });
-  }
+function drawList(groups, summary, filters) {
+  byId("clear-filters").hidden = Object.keys(filters).length === 0;
+  byId("list-note").textContent = groups.length === 0 ? "No problems match these filters."
+    : `${count(groups.length, "order", "orders")}, ${money(summary.total_cents)} at risk. Open one to see what happened.`;
+  const shown = state.showAll ? groups : groups.slice(0, ROWS_AT_FIRST);
+  byId("rows").replaceChildren(...shown.map((group) => el("li", {},
+    el("a", { class: "row", href: `#order/${group.order_id}` },
+      el("strong", {}, describe(group), group.problems.every((item) => item.status === "resolved") ? " (resolved)" : ""),
+      el("span", { class: "amount" }, group.amount_cents === 0 ? "To check" : money(group.amount_cents)),
+      el("span", { class: "quiet" }, `${group.order_id}, ${group.carrier}`)))));
+  byId("show-all").hidden = groups.length <= ROWS_AT_FIRST;
+  byId("show-all").textContent = state.showAll ? "Show fewer" : `Show all ${groups.length}`;
 }
 
-function compareTable(rows) {
-  const show = (cell) => el("td", {}, cell.differs && cell.text ? el("span", { class: "differs" }, cell.text) : cell.text);
-  return el("div", { class: "compare-box" }, el("table", { class: "compare" },
-    el("thead", {}, el("tr", {}, el("td"), el("th", { scope: "col" }, "Order"), el("th", { scope: "col" }, "Tracking"),
-      el("th", { scope: "col" }, "Bill"))),
-    el("tbody", {}, ...rows.map((row) => el("tr", {}, el("th", { scope: "row" }, row.label),
-      show(row.order), show(row.tracking), show(row.bill))))));
+function drawCarrierOptions(summary) {
+  const select = byId("filters").elements.carrier;
+  const chosen = select.value;
+  select.replaceChildren(el("option", { value: "" }, "All carriers"),
+    ...Object.entries(summary.carrier_names).map(([code, name]) => el("option", { value: code }, name)));
+  select.value = chosen;
+}
+
+// ---- page 3: one order ------------------------------------------------------------------------------
+
+async function showOrder(orderId) {
+  const group = state.allGroups.find((item) => item.order_id === orderId);
+  const back = el("a", { class: "back", href: "#problems" }, "Back to all problems");
+  if (!group) {
+    byId("order").replaceChildren(back, el("h1", { tabindex: "-1" }, orderId), el("p", {}, "There is no open problem on this order."));
+    return;
+  }
+  const detail = await api(`/api/exceptions/${encodeURIComponent(group.id)}`);
+  if (location.hash === `#order/${orderId}`) byId("order").replaceChildren(back, ...orderParts(detail));
 }
 
 /** OVR-INV-3010 is about INV-3010. */
 const recordOf = (problem) => problem.id.slice(problem.id.indexOf("-") + 1);
 
-function drawPanel(detail) {
+function orderParts(detail) {
   const order = detail.order;
-  const foreign = order && order.currency !== "USD" ? ` (${order.original_value_text})` : "";
+  const several = detail.problems.length > 1;
   const parts = [
-    el("h2", {}, `Order ${detail.order_id}`),
-    el("p", { class: "quiet" }, order
-      ? `${order.customer_name}, ${order.tier} customer, ${order.value_text} order${foreign}`
-      : "No matching order in the order file"),
+    el("div", { class: "order-head" }, el("h1", { tabindex: "-1" }, detail.order_id), el("p", { class: "amount" }, money(detail.total_cents))),
+    el("p", { class: "quiet" }, order ? `${order.customer_name}, ${order.tier} customer, ${order.carrier}` : "No matching order in the order file"),
+    ...detail.problems.map((problem) => el("div", { class: "problem" },
+      el("h2", {}, several ? `${problem.problem}: ${money(problem.amount_cents)}` : problem.problem), el("p", {}, problem.explanation))),
     compareTable(detail.comparison),
   ];
-  for (const problem of detail.problems) {
-    parts.push(el("div", { class: "problem" },
-      el("p", { class: "sum" }, el("span", {}, problem.problem), el("span", {}, money(problem.amount_cents))),
-      el("p", {}, problem.explanation),
-      el("ul", { class: "steps quiet" }, ...problem.calculation.map((step) => el("li", {}, step)))));
-  }
-  parts.push(el("p", { class: "sum at-risk" }, el("span", {}, "At risk on this order"), el("span", {}, money(detail.total_cents))));
   const disputes = detail.problems.filter((item) => item.type === "billing_overcharge" && item.status !== "Resolved");
-  for (const problem of disputes) {
-    parts.push(el("button", { type: "button", class: "primary", "data-dispute": problem.id, onclick: () => openEmail(problem.id) },
-      `Dispute ${money(problem.amount_cents)} overcharge${disputes.length > 1 ? ` on ${recordOf(problem)}` : ""}`));
+  if (disputes.length) {
+    parts.push(el("div", { class: "buttons" }, ...disputes.map((problem) =>
+      el("button", { type: "button", class: "primary", "data-dispute": problem.id, onclick: () => openEmail(problem.id) },
+        `Dispute ${money(problem.amount_cents)} overcharge${disputes.length > 1 ? ` on ${recordOf(problem)}` : ""}`))));
   }
-  const text = assumption(detail);
-  if (text) parts.push(el("p", { class: "quiet assumption" }, text));
-  if (order?.repair) {
-    parts.push(el("p", { class: "quiet assumption" }, `The order file had no carrier. We filled in ${order.carrier} because ${order.repair}.`));
-  }
-  parts.push(actionSection(detail));
+  parts.push(more("How we worked out the money",
+    ...detail.problems.map((problem) => el("div", { class: "steps" }, several ? el("h3", {}, problem.problem) : null,
+      el("ul", {}, ...problem.calculation.map((step) => el("li", {}, step))))),
+    el("p", { class: "quiet" }, assumption(detail))));
   if (detail.tracking_events.length) {
-    parts.push(el("h3", {}, "Tracking updates"), el("ul", { class: "times" }, ...detail.tracking_events.map((event) =>
-      el("li", {}, el("span", {}, event.status), el("span", {}, event.time_text)))));
+    parts.push(more("Tracking updates", el("ul", { class: "lines" },
+      ...detail.tracking_events.map((event) => listLine(event.status, event.time_text)))));
   }
   if (detail.bills.length) {
-    parts.push(el("h3", {}, "Bills and claims"), el("ul", { class: "times" }, ...detail.bills.map((bill) =>
-      el("li", {},
-        el("span", {}, `${bill.record_id}, ${bill.record_type === "refund_claim" ? "refund claim" : bill.carrier}`),
-        el("span", {}, `${bill.amount_text}${bill.currency === "USD" ? "" : ` (${bill.original_amount_text})`}, ${bill.date_text}`)))));
+    parts.push(more("Bills and claims", el("ul", { class: "lines" }, ...detail.bills.map((bill) => listLine(
+      `${bill.record_id}, ${bill.record_type === "refund_claim" ? "refund claim" : bill.carrier}, ${bill.date_text}`,
+      `${bill.amount_text}${bill.currency === "USD" ? "" : ` (${bill.original_amount_text})`}`)))));
   }
-  parts.push(rawSection(detail.raw_records));
-  byId("panel").replaceChildren(...parts);
+  parts.push(decisions(detail));
+  if (detail.history.length) parts.push(historyPart(detail.history));
+  const raw = more("Raw records", ...detail.raw_records.flatMap((record) => [
+    el("p", { class: "quiet" }, `${record.record_id}: ${record.source_file}, line ${record.line_number}`), el("pre", {}, record.content)]));
+  raw.classList.add("raw");
+  parts.push(raw);
+  return parts;
+}
+
+/** The three systems side by side. Dark boxes mark what does not agree. */
+function compareTable(rows) {
+  const show = (cell) => el("td", {}, cell.differs && cell.text ? el("span", { class: "differs" }, cell.text) : cell.text);
+  // The carrier row is only useful when it is part of the problem.
+  const useful = rows.filter((row) => row.label !== "Carrier" || row.order.differs || row.tracking.differs || row.bill.differs);
+  return el("div", { class: "compare-box" }, el("table", { class: "compare" },
+    el("thead", {}, el("tr", {}, el("td"), ...["Order", "Tracking", "Bill"].map((name) => el("th", { scope: "col" }, name)))),
+    el("tbody", {}, ...useful.map((row) => el("tr", {}, el("th", { scope: "row" }, row.label),
+      show(row.order), show(row.tracking), show(row.bill))))));
 }
 
 function assumption(detail) {
   const types = new Set(detail.problems.map((problem) => problem.type));
   const share = (value) => `${Math.round(Number(value) * 100)}%`;
-  const rules = state.everything;
+  const rules = state.summary;
+  const notes = [];
   if (types.has("sla_breach")) {
-    return `The ${share(rules.penalty_per_day[detail.order.tier])} daily penalty and its ${share(rules.penalty_cap)} cap are our ` +
-      "assumptions. Please check them against your contract.";
+    notes.push(`The ${share(rules.penalty_per_day[detail.order.tier])} daily penalty and its ${share(rules.penalty_cap)} limit are our ` +
+      "assumptions. Please check your contract.");
   }
-  if (types.has("stalled_shipment")) {
-    return `Counting ${share(rules.stalled_share)} of the order value as at risk is our assumption.`;
+  if (types.has("stalled_shipment")) notes.push(`Counting ${share(rules.stalled_share)} of the order value as at risk is our assumption.`);
+  if (detail.order?.repair) {
+    notes.push(`The order file had no carrier. We filled in ${detail.order.carrier} because ${detail.order.repair}.`);
   }
-  return "";
+  return notes.join(" ");
 }
 
 const ACTION_NAMES = { approve_dispute: "Approve dispute", mark_resolved: "Mark resolved", escalate: "Escalate", reopen: "Reopen" };
 
-/** Buttons for each problem, one optional note, and the history. */
-function actionSection(detail) {
+/** Record what was decided. Nothing is sent and the total stays the same. */
+function decisions(detail) {
   const note = el("input", { type: "text", maxlength: "300", id: "action-note" });
   const result = el("p", { role: "status" });
   const act = async (problem, action) => {
@@ -314,38 +270,27 @@ function actionSection(detail) {
       result.textContent = error.message;
     }
   };
-  const rows = detail.problems.map((problem) => el("div", { class: "decision", "data-problem": problem.id },
-    el("p", {}, `${problem.problem}${detail.problems.length > 1 ? ` (${recordOf(problem)})` : ""}: `, el("strong", {}, problem.status)),
-    el("div", { class: "actions" }, ...problem.allowed_actions.map((action) =>
-      el("button", { type: "button", class: "secondary small", onclick: () => act(problem, action) }, ACTION_NAMES[action])))));
-  const past = detail.history.map((entry) => el("li", {},
-    `${new Date(entry.acted_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC: ` +
-    `${entry.problem}, ${entry.old_status.toLowerCase()} to ${entry.new_status.toLowerCase()}${entry.note ? `. Note: ${entry.note}` : ""}`));
-  return el("section", {},
-    el("h3", {}, "Decide what happens next"),
-    el("p", { class: "quiet" }, "This only records your decision. Nothing is sent, and the totals do not change."),
+  const part = more("Approve, resolve or escalate",
+    el("p", { class: "quiet" }, "This records your decision. Nothing is sent, and the total does not change."),
     el("label", { class: "note" }, "Note (optional)", note),
-    ...rows, result,
-    past.length ? el("h3", {}, "History") : null,
-    past.length ? el("ol", { class: "history quiet" }, ...past) : null);
+    ...detail.problems.map((problem) => el("div", { class: "decision", "data-problem": problem.id },
+      el("p", {}, detail.problems.length > 1 ? `${problem.problem} (${recordOf(problem)}): ` : "Status: ", el("strong", {}, problem.status)),
+      el("div", { class: "buttons" }, ...problem.allowed_actions.map((action) =>
+        el("button", { type: "button", class: "secondary", onclick: () => act(problem, action) }, ACTION_NAMES[action]))))),
+    result);
+  part.id = "decide";
+  part.open = detail.history.length > 0;
+  return part;
 }
 
-function rawSection(records) {
-  const box = el("div", { class: "raw", id: "raw-records", hidden: true }, ...records.flatMap((record) => [
-    el("p", { class: "quiet" }, `${record.record_id}: ${record.source_file}, line ${record.line_number}`),
-    el("pre", {}, record.content)]));
-  const button = el("button", {
-    type: "button", class: "link", id: "raw-toggle", "aria-expanded": "false", "aria-controls": "raw-records",
-    onclick: () => {
-      box.hidden = !box.hidden;
-      button.setAttribute("aria-expanded", String(!box.hidden));
-      button.textContent = box.hidden ? "Show raw records" : "Hide raw records";
-    },
-  }, "Show raw records");
-  return el("div", { class: "assumption" }, button, box);
+function historyPart(entries) {
+  const when = (text) => new Date(text).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+  const part = more("History", el("ol", { class: "history" }, ...entries.map((entry) => el("li", {},
+    `${when(entry.acted_at)} UTC: ${entry.problem}, ${entry.old_status.toLowerCase()} to ${entry.new_status.toLowerCase()}` +
+    `${entry.note ? `. Note: ${entry.note}` : ""}`))));
+  part.open = true;
+  return part;
 }
-
-// ---- dialogs ------------------------------------------------------------------------------------------
 
 async function openEmail(id) {
   try {
@@ -375,30 +320,43 @@ async function copyEmail() {
   }
 }
 
-async function openQuarantine() {
-  try {
-    const records = await api("/api/quarantine");
-    byId("quarantine-result").textContent = "";
-    byId("quarantine-list").replaceChildren(...(records.length ? records.map(quarantineRecord)
-      : [el("p", { class: "record" }, "Nothing is set aside.")]));
-    if (!byId("quarantine-dialog").open) byId("quarantine-dialog").showModal();
-  } catch (error) {
-    showError(error);
-  }
+// ---- page 4: records to fix -----------------------------------------------------------------------------
+
+function drawRecords(records) {
+  byId("fix-list").replaceChildren(...(records.length ? records.map(recordItem) : [el("li", { class: "record" }, "Nothing to fix.")]));
 }
 
-function quarantineRecord(record) {
-  return el("article", { class: "record" },
-    el("h3", {}, `${record.source_file}, line ${record.line_number}${record.record_key ? ` (${record.record_key})` : ""}`),
-    el("p", {}, `Reason: ${record.reason}`),
-    el("pre", { tabindex: "0" }, record.content),
-    record.status === "resolved" ? resolvedNote(record) : fixForm(record));
+const FIELD_NAMES = {
+  order_id: "order number", record_id: "bill number", event_id: "update number", promised_date: "promised date",
+  order_value: "order value", event_time: "time", received_at: "arrival time", record_date: "bill date",
+  carrier_code: "carrier", customer_name: "customer name", service_level: "service level", record_type: "record type",
+};
+
+/** The stored reason in everyday words. The exact reason is shown when the record is opened. */
+function plainReason(reason) {
+  if (reason.startsWith("conflicting duplicate")) return "We already have this one with different details. We kept the first.";
+  if (reason.startsWith("the line is damaged")) return "The record is damaged and cannot be read.";
+  const text = Object.entries(FIELD_NAMES).reduce((all, [field, name]) => all.replaceAll(field, name), reason)
+    .replace(/ is in the future:.*/, " is in the future");
+  return `${text[0].toUpperCase()}${text.slice(1)}.`;
 }
 
-/** Both versions stay visible: the original above, the edited one here. */
-function resolvedNote(record) {
-  return el("div", {}, el("p", {}, `Fixed. ${record.resolution}${record.last_content ? " The edited version:" : ""}`),
-    record.last_content ? el("pre", {}, record.last_content) : null);
+function recordItem(record) {
+  const kind = record.source_file.endsWith("orders.csv") ? "Order" : record.source_file.endsWith("billing.csv") ? "Bill" : "Tracking update";
+  const name = record.record_key ? `${kind} ${record.record_key}` : `${kind} without a number`;
+  const resolved = record.status === "resolved";
+  return el("li", { class: "record", "data-record": record.id },
+    el("h2", {}, resolved ? `${name} (fixed)` : name),
+    el("p", {}, resolved ? record.resolution : plainReason(record.reason)),
+    resolved ? versions(record) : fixForm(record));
+}
+
+/** Both versions stay visible after a fix. */
+function versions(record) {
+  const part = more("See both versions", el("p", { class: "quiet" }, `As it arrived: ${record.source_file}, line ${record.line_number}`),
+    el("pre", {}, record.content), ...(record.last_content ? [el("p", { class: "quiet" }, "After the fix"), el("pre", {}, record.last_content)] : []));
+  part.classList.add("raw");
+  return part;
 }
 
 /** Put a value back into a CSV line, with quotes where they are needed. */
@@ -441,21 +399,22 @@ function fixForm(record) {
   const inputs = recordInputs(record);
   const result = el("p", { role: "status" }, record.last_reason ? `Last try did not work: ${record.last_reason}` : "");
   const send = el("button", { type: "submit", class: "primary" }, "Replay this record");
-  const form = el("form", { class: "fix", hidden: true }, ...inputs.labels.filter(Boolean), send);
+  const form = el("form", { class: "fix-form", hidden: true }, ...inputs.labels.filter(Boolean), send,
+    el("div", { class: "raw" }, el("p", { class: "quiet" }, `Exact reason: ${record.reason}`),
+      el("p", { class: "quiet" }, `As it arrived: ${record.source_file}, line ${record.line_number}`), el("pre", {}, record.content)));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     send.disabled = true;
     try {
       const answer = await post(`/api/quarantine/${record.id}/replay`, inputs.read());
       if (answer.outcome === "failed") {
-        byId("quarantine-result").textContent = "";
+        byId("fix-result").textContent = "";
         result.textContent = `Still not usable: ${answer.reason}`;
       } else {
         await refresh();
-        await openQuarantine();
-        byId("quarantine-result").textContent = `${answer.reason} Total at risk was ${money(answer.total_before_cents)} ` +
+        byId("fix-result").textContent = `${answer.reason} Total at risk was ${money(answer.total_before_cents)} ` +
           `and is now ${money(answer.total_after_cents)}.`;
-        byId("quarantine-title").focus();
+        byId("fix-title").focus();
       }
     } catch (error) {
       result.textContent = error.message;
@@ -469,11 +428,12 @@ function fixForm(record) {
       form.hidden = !form.hidden;
       open.setAttribute("aria-expanded", String(!form.hidden));
     },
+    "aria-label": `Fix and replay ${record.record_key || "this record"}`,
   }, "Fix and replay");
   return el("div", {}, open, form, result);
 }
 
-// ---- the shared demo ----------------------------------------------------------------------------------------
+// ---- the shared demo ------------------------------------------------------------------------------------------
 
 function drawDemo(demo) {
   const parts = [
@@ -492,17 +452,15 @@ function drawDemo(demo) {
 const FILE_NAMES = { "orders.csv": "Orders", "tracking_events.jsonl": "Tracking", "billing.csv": "Bills" };
 
 function batchReport(answer) {
-  const files = answer.files.map((file) => el("tr", {}, el("td", {}, FILE_NAMES[file.file] || file.file),
-    el("td", {}, String(file.loaded)), el("td", {}, String(file.skipped)), el("td", {}, String(file.quarantined))));
-  const notes = answer.files.flatMap((file) => file.notes.map((note) => `${file.file}: ${note}`));
+  const notes = answer.files.flatMap((file) => file.notes.map((note) => `${FILE_NAMES[file.file]}: ${note}`));
   return [
     el("p", { class: "result" }, `Batch ${answer.batch} of ${answer.max_batches}. Total at risk was ` +
       `${money(answer.total_before_cents)} and is now ${money(answer.total_after_cents)}.`),
     el("div", { class: "compare-box" }, el("table", { class: "compare" },
-      el("thead", {}, el("tr", {}, ...["File", "Loaded", "Skipped", "Set aside"].map((name) => el("th", { scope: "col" }, name)))),
-      el("tbody", {}, ...files))),
-    ...notes.map((note) => el("p", { class: "quiet" }, note)),
-    ...answer.set_aside.map((row) => el("p", { class: "quiet" }, `Set aside ${row.record_key || "a record"}: ${row.reason}`)),
+      el("thead", {}, el("tr", {}, ...["File", "Added", "Repeats", "To fix"].map((name) => el("th", { scope: "col" }, name)))),
+      el("tbody", {}, ...answer.files.map((file) => el("tr", {}, el("td", {}, FILE_NAMES[file.file]),
+        el("td", {}, String(file.loaded)), el("td", {}, String(file.skipped)), el("td", {}, String(file.quarantined))))))),
+    ...notes.map((note) => el("p", {}, note)),
   ];
 }
 
@@ -513,87 +471,93 @@ async function simulate() {
     await refresh();
     byId("demo-result").replaceChildren(...batchReport(answer));
   } catch (error) {
-    byId("demo-result").replaceChildren(el("p", { class: "result" }, error.message));
     await refresh();
+    byId("demo-result").replaceChildren(el("p", { class: "result" }, error.message));
   }
 }
 
 async function resetDemo() {
+  byId("reset-dialog").close();
   try {
     await post("/api/demo/reset", {});
-    byId("reset-dialog").close();
-    state.selected = null;
+    byId("fix-result").textContent = "";
     await refresh();
     byId("demo-result").replaceChildren(el("p", { class: "result" }, "The original sample data is back."));
   } catch (error) {
-    byId("reset-dialog").close();
     showError(error);
   }
 }
 
-// ---- loading ---------------------------------------------------------------------------------------------
+// ---- opening pages and loading data --------------------------------------------------------------------------------
 
-function currentFilters() {
-  return Object.fromEntries([...new FormData(byId("filters"))].filter(([, value]) => value));
+/** "#problems/sla_breach" means the problem list, filtered. "#order/ORD-1003" means one order. */
+function currentPage() {
+  const [page, detail] = location.hash.slice(1).split("/");
+  return ["overview", "problems", "order", "fix"].includes(page) ? { page, detail } : { page: "overview" };
 }
 
-/** Load everything for the current filters. An older, slower answer is ignored. */
+/** Load everything for the open page. An older, slower answer is ignored. */
 async function refresh() {
   const request = ++state.request;
+  const { page, detail } = currentPage();
+  const main = document.querySelector("main");
+  main.setAttribute("aria-busy", "true");
   const filters = currentFilters();
   const query = new URLSearchParams(filters);
-  document.querySelector("main").setAttribute("aria-busy", "true");
   try {
-    const [everything, summary, exceptions] = await Promise.all([
-      api("/api/summary"), api(`/api/summary?${query}`), api(`/api/exceptions?${query}`)]);
+    const [summary, all, filteredSummary, filtered, records] = await Promise.all([
+      api("/api/summary"), api("/api/exceptions"), api(`/api/summary?${query}`), api(`/api/exceptions?${query}`), api("/api/quarantine")]);
     if (request !== state.request) return;
-    state.everything = everything;
+    state.summary = summary;
+    state.allGroups = groupByOrder(all);
     byId("page-error").hidden = true;
-    byId("clear-filters").hidden = Object.keys(filters).length === 0;
-    drawSide(everything);
-    drawCarrierOptions(everything, filters.carrier);
-    drawTop(summary, filters);
-    drawDecisions(summary);
-    drawCards(summary, filters);
-    drawBars(summary);
-    drawFooter(everything);
-    drawDemo(everything.demo);
-    state.groups = groupByOrder(exceptions);
-    const keep = state.groups.find((group) => group.order_id === state.selected) || state.groups[0];
-    state.selected = keep ? keep.order_id : null;
-    drawRows();
-    if (keep) await select(keep);
-    else byId("panel").replaceChildren(el("p", { class: "quiet" }, "Nothing to show. Change or clear the filters."));
+    drawOverview(summary);
+    drawCarrierOptions(summary);
+    drawList(groupByOrder(filtered), filteredSummary, filters);
+    drawRecords(records);
+    drawDemo(summary.demo);
+    if (page === "order") await showOrder(decodeURIComponent(detail || ""));
   } catch (error) {
     showError(error);
-    byId("list-note").textContent = "The problems could not be loaded.";
   } finally {
-    if (request === state.request) document.querySelector("main").setAttribute("aria-busy", "false");
+    if (request === state.request) main.setAttribute("aria-busy", "false");
   }
 }
 
-function drawCarrierOptions(summary, chosen) {
-  const select = byId("filters").elements.carrier;
-  select.replaceChildren(el("option", { value: "" }, "All carriers"),
-    ...Object.entries(summary.carrier_names).map(([code, name]) => el("option", { value: code }, code === "UNKNOWN" ? "Unknown" : name)));
-  select.value = chosen || "";
+/** Show the page the address asks for. */
+async function openPage() {
+  const { page, detail } = currentPage();
+  if (page === "problems" && TYPE_NAMES[detail]) {
+    byId("filters").reset();
+    byId("filters").elements.type.value = detail;
+    state.showAll = false;
+    history.replaceState(null, "", "#problems");   // so Back returns to the list as the person left it
+  }
+  for (const section of document.querySelectorAll(".page")) section.hidden = section.id !== page;
+  for (const link of document.querySelectorAll("nav a")) {
+    // An order belongs to the Problems page.
+    if (link.dataset.page === (page === "order" ? "problems" : page)) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (page === "order") byId("order").replaceChildren();
+  await refresh();
+  return page;
 }
 
-function drawFooter(summary) {
-  byId("footer").replaceChildren(`Sample data for ${summary.period}, as of ${summary.as_of_text}. The companies are invented. ` +
-    "Late rates include orders that are not due yet. Penalty rates, the price tolerance and exchange rates are our assumptions. ",
-  el("a", { href: "https://github.com/aryano06-paul/swiftship-money-finder#assumptions" }, "See the full list"));
-}
-
+window.addEventListener("hashchange", async () => {
+  const page = await openPage();
+  window.scrollTo(0, 0);
+  document.querySelector(`#${page} h1`)?.focus({ preventScroll: true });
+});
+history.scrollRestoration = "manual";
 byId("filters").addEventListener("change", () => { state.showAll = false; refresh(); });
 byId("clear-filters").addEventListener("click", () => { byId("filters").reset(); state.showAll = false; refresh(); });
-byId("show-all").addEventListener("click", () => { state.showAll = !state.showAll; drawRows(); });
-byId("open-quarantine").addEventListener("click", openQuarantine);
+byId("show-all").addEventListener("click", () => { state.showAll = !state.showAll; refresh(); });
+byId("copy-email").addEventListener("click", copyEmail);
 byId("simulate").addEventListener("click", simulate);
 byId("open-reset").addEventListener("click", () => byId("reset-dialog").showModal());
 byId("confirm-reset").addEventListener("click", resetDemo);
-byId("copy-email").addEventListener("click", copyEmail);
 for (const button of document.querySelectorAll("[data-close]")) {
   button.addEventListener("click", () => button.closest("dialog").close());
 }
-refresh();
+openPage().then(() => window.scrollTo(0, 0));

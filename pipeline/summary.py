@@ -66,7 +66,7 @@ def fix_text(kind: str, carrier: str, tier: str | None, count: int) -> str:
     if kind == "billing_overcharge":
         return f"Check {name} bills on {tier} orders before paying"
     if kind == "stalled_shipment":
-        return f"Chase stuck {name} packages ({tier}) at {config.STALLED_HOURS} hours"
+        return f"Call {name} about {count} stuck {tier} package{'' if count == 1 else 's'}"
     if tier is None:
         return f"Hold {name} bills and claims that match no order"
     return f"Check {tier} refund claims on {name} deliveries before paying"

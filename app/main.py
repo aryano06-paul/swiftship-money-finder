@@ -53,7 +53,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="SwiftShip money finder", lifespan=lifespan)
+app = FastAPI(title="SwiftShip", lifespan=lifespan)
 
 
 def open_db() -> Iterator[sqlite3.Connection]:

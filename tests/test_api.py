@@ -23,7 +23,7 @@ def site(tmp_path, monkeypatch):
 def test_health_and_page(site):
     assert site.get("/health").json() == {"status": "ok", "orders": 60}
     page = site.get("/")
-    assert page.status_code == 200 and "SwiftShip money finder" in page.text
+    assert page.status_code == 200 and '<p class="brand">SwiftShip</p>' in page.text
     assert "default-src 'self'" in page.headers["content-security-policy"]
     for file in ("styles.css", "app.js"):
         assert site.get(f"/static/{file}").status_code == 200

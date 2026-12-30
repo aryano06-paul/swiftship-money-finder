@@ -1,8 +1,8 @@
-# SwiftShip money finder
+# SwiftShip
 
 SwiftShip Logistics (a fictional company) keeps its orders, carrier tracking and carrier bills in three systems that do not agree.
 This project loads all three safely, finds every mismatch, puts a dollar figure on each one and explains it in plain English.
-A one-page dashboard shows the VP of Operations where the money goes and what to fix first.
+A simple dashboard shows the VP of Operations where the money goes and what to do first.
 
 Live link: add after deployment
 
@@ -31,7 +31,17 @@ rate_card.csv -------+        +--> quarantine (record + reason)                +
 | `pipeline/replay.py` | Sends a corrected quarantined record through the same intake code |
 | `pipeline/simulate.py` | The three messy demo batches and the reset |
 | `pipeline/audit.py` | Approve, resolve and escalate, with their history |
-| `app/` | The API and the page |
+| `app/` | The API and the dashboard |
+
+## The dashboard
+
+| Page | The question it answers |
+|---|---|
+| Overview | Where is the money going, and what should we do first? |
+| Problems | Which orders? Filter by problem, carrier and customer, then open one to see the order, tracking and bill side by side |
+| Records to fix | Which records could we not use, and why? Correct one here |
+
+Details such as the calculation, tracking times and raw records stay folded until you open them.
 
 ## Run it
 
@@ -133,9 +143,9 @@ Totals keep three things apart: money already lost, money to claim back and mone
 
 The live page is a shared demo. Anyone with the link can change its data, and `Reset demo data` brings the original back.
 
-- **Fix and replay.** Open the records set aside, correct one and replay it. It goes through the normal intake code. If it loads, every total updates. If not, you see the new reason. The original and the edited version are both kept.
-- **Simulate dirty feed.** Loads the next of three small messy batches and shows what was loaded, skipped and set aside. In batch 1 the order file calls `promised_date` `delivery_promise`. That name is on an agreed list, so it is mapped and logged. In batch 2 the column is called `eta_window`, which nobody agreed on, so those rows are set aside.
-- **Approve dispute, Mark resolved, Escalate and Reopen.** Each decision is added to `audit_log` with the time, the old and new status and an optional note. Nothing is sent. The total does not change: open and resolved amounts are shown separately.
+- **Fix and replay.** Go to Records to fix, correct one and replay it. It goes through the normal intake code. If it loads, every total updates. If not, you see the new reason. The original and the edited version are both kept.
+- **Simulate dirty feed.** At the bottom of Records to fix. Loads the next of three small messy batches and shows what was loaded, skipped and set aside. In batch 1 the order file calls `promised_date` `delivery_promise`. That name is on an agreed list, so it is mapped and logged. In batch 2 the column is called `eta_window`, which nobody agreed on, so those rows are set aside.
+- **Approve dispute, Mark resolved, Escalate and Reopen.** Open an order, then "Approve, resolve or escalate". Each decision is added to `audit_log` with the time, the old and new status and an optional note. Nothing is sent. The total does not change: open and resolved amounts are shown separately.
 
 The files in `outputs/` always describe the original sample data, whatever happens in the demo.
 

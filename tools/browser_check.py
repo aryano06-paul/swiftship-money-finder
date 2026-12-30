@@ -27,7 +27,7 @@ from pipeline.normalize import money  # noqa: E402
 from pipeline.summary import TYPES, summarize  # noqa: E402
 
 SHOTS = config.ROOT / "private" / "screenshots"
-SIZES = {"laptop": (1440, 1060), "phone": (390, 844)}
+SIZES = {"laptop": (1440, 900), "phone": (390, 844)}
 LINUX_CHROMIUM = "/opt/pw-browsers/chromium"
 
 
@@ -86,33 +86,11 @@ def wait_until_ready(page: Page) -> None:
     page.wait_for_selector("main[aria-busy=false]")
 
 
-def set_filters(page: Page, carrier: str = "", tier: str = "", kind: str = "") -> None:
-    for name, value in (("carrier", carrier), ("tier", tier), ("type", kind)):
-        page.select_option(f"select[name={name}]", value)
+def go(page: Page, link: str) -> None:
+    """Use the menu, like a person."""
+    page.get_by_role("navigation").get_by_role("link", name=link).click()
+    page.wait_for_selector(f"nav a[aria-current=page]:text-is('{link}')")
     wait_until_ready(page)
-
-
-def check_totals(page: Page, conn: sqlite3.Connection, carrier: str = "", tier: str = "", kind: str = "") -> None:
-    """The page must show exactly what the database holds for these filters."""
-    set_filters(page, carrier, tier, kind)
-    expected = summarize(conn, carrier or None, tier or None, kind or None)
-    label = f"{carrier or 'all'}, {tier or 'all'}, {kind or 'all'}"
-    check(page.inner_text("#total") == money(expected["total_cents"]), f"total is wrong for {label}")
-    cards = page.locator(".card .value").all_inner_texts()
-    check(cards == [money(expected["by_type"][t]["amount_cents"]) if kind in ("", t) else "Hidden" for t in TYPES],
-          f"cards are wrong for {label}")
-    groups = " ".join(page.locator("#groups dd").all_inner_texts())
-    for name in ("lost", "claim_back", "prevent"):
-        check(money(expected["by_group"][name]["amount_cents"]) in groups, f"{name} is wrong for {label}")
-    late = expected["late"]
-    if not kind:
-        check(f"{late['late']} of {late['orders']} orders late ({late['percent']}%)" in page.inner_text("#cards"), f"late rate, {label}")
-    if page.locator("#show-all").is_visible():
-        page.click("#show-all")
-    shown = sum(round(float(re.sub(r"[$,]", "", text)) * 100) for text in page.locator("#rows .amount").all_inner_texts()
-                if text.startswith("$"))
-    check(shown == expected["total_cents"], f"the list does not add up for {label}")
-    check(page.locator("#clear-filters").is_visible() == bool(carrier or tier or kind), "Clear filters button")
 
 
 def no_sideways_scroll(page: Page, where: str) -> None:
@@ -120,11 +98,64 @@ def no_sideways_scroll(page: Page, where: str) -> None:
     check(width[0] <= width[1], f"{where}: the page scrolls sideways ({width[0]} > {width[1]})")
 
 
+def show_every_row(page: Page) -> None:
+    more = page.locator("#show-all")
+    if more.is_visible() and more.inner_text().startswith("Show all"):
+        more.click()
+        wait_until_ready(page)
+
+
+def cents(text: str) -> int:
+    return round(float(re.sub(r"[$,]", "", text)) * 100)
+
+
+def check_filter(page: Page, conn: sqlite3.Connection, carrier: str = "", tier: str = "", kind: str = "") -> None:
+    """The list must show exactly what the database holds for these filters."""
+    for name, value in (("carrier", carrier), ("tier", tier), ("type", kind)):
+        page.select_option(f"select[name={name}]", value)
+    wait_until_ready(page)
+    expected = summarize(conn, carrier or None, tier or None, kind or None)
+    label = f"{carrier or 'all'}, {tier or 'all'}, {kind or 'all'}"
+    check(page.locator("#clear-filters").is_visible() == bool(carrier or tier or kind), "Clear filters button")
+    if expected["exception_count"] == 0:
+        check("No problems match" in page.inner_text("#list-note"), "the empty state")
+        return
+    check(f"{money(expected['total_cents'])} at risk" in page.inner_text("#list-note"), f"total is wrong for {label}")
+    show_every_row(page)
+    shown = sum(cents(text) for text in page.locator("#rows .amount").all_inner_texts() if text.startswith("$"))
+    check(shown == expected["total_cents"], f"the list does not add up for {label}")
+
+
 def open_order(page: Page, order_id: str) -> None:
-    if page.locator("#show-all").inner_text().startswith("Show all"):
-        page.click("#show-all")
-    page.get_by_role("button", name=re.compile(f"^{order_id},")).click()
-    expect(page.locator("#panel h2")).to_contain_text(order_id)
+    """From the list to one order."""
+    go(page, "Problems")
+    show_every_row(page)
+    page.locator(f"#rows a[href='#order/{order_id}']").click()
+    expect(page.locator("#order h1")).to_have_text(order_id)
+    wait_until_ready(page)
+
+
+def check_overview(page: Page, summary: dict) -> None:
+    """All the headline figures, against the database."""
+    check(page.inner_text(".brand") == "SwiftShip", "the name")
+    check(page.inner_text("#total") == money(summary["total_cents"]), "total at risk")
+    groups = page.inner_text("#groups")
+    for name in ("lost", "claim_back", "prevent"):
+        check(money(summary["by_group"][name]["amount_cents"]) in groups, f"overview: {name}")
+    tiles = page.inner_text("#tiles")
+    late = summary["late"]
+    for text in (f"{late['percent']}%", f"{late['late']} of {late['orders']} orders", money(summary["overcharges_cents"]),
+                 str(summary["quarantined"])):
+        check(text in tiles, f"overview tiles: {text}")
+    for fix in summary["top_fixes"]:
+        check(money(fix["amount_cents"]) in page.inner_text("#fixes"), "the three fixes")
+    for title in ("See the breakdown", "How sure are we?"):
+        page.get_by_text(title).click()
+    for part in summary["by_type"].values():
+        check(money(part["amount_cents"]) in page.inner_text("#by-type"), "breakdown by problem")
+    for code, part in summary["by_carrier"].items():
+        check(code == "UNKNOWN" or money(part["amount_cents"]) in page.inner_text("#by-carrier"), "breakdown by carrier")
+    check(money(summary["assumed_cents"]) in page.inner_text("#notes"), "the note about assumed rates")
 
 
 def check_size(browser: Browser, address: str, conn: sqlite3.Connection, name: str) -> None:
@@ -132,47 +163,66 @@ def check_size(browser: Browser, address: str, conn: sqlite3.Connection, name: s
     page = browser.new_page(viewport={"width": width, "height": height})
     problems = watch_for_errors(page)
     page.goto(address)
-    page.wait_for_selector(".at-risk")
+    wait_until_ready(page)
     page.wait_for_timeout(800)   # let the short fade finish
-    page.screenshot(path=SHOTS / f"{name}_{width}.png", full_page=True)
-    page.screenshot(path=SHOTS / f"{name}_{width}_first_screen.png")
-    no_sideways_scroll(page, name)
+    page.screenshot(path=SHOTS / f"{name}_1_overview.png", full_page=True)
     summary = summarize(conn)
-    check(page.locator(".row-button[aria-pressed=true]").count() == 1, "the first row is selected on load")
-    check(f"{summary['quarantined']} records set aside" in page.inner_text(".set-aside"), "set-aside count")
-    for fix in summary["top_fixes"]:
-        check(money(fix["amount_cents"]) in page.inner_text("#fixes"), "top fixes")
+    check_overview(page, summary)
+    no_sideways_scroll(page, f"{name}, overview")
+
+    # The tiles lead to the right place
+    page.locator(".tile").nth(1).click()
+    wait_until_ready(page)
+    check(page.input_value("select[name=type]") == "billing_overcharge", "a tile opens the filtered list")
+    page.click("#clear-filters")
+    wait_until_ready(page)
+    page.screenshot(path=SHOTS / f"{name}_2_problems.png", full_page=True)
+    no_sideways_scroll(page, f"{name}, problems")
+
+    # Every filter, alone and combined
+    for carrier in ["", *summary["by_carrier"]]:
+        check_filter(page, conn, carrier=carrier)
+    for tier in ("Enterprise", "Standard"):
+        check_filter(page, conn, tier=tier)
+    for kind in TYPES:
+        check_filter(page, conn, kind=kind)
+    check_filter(page, conn, "UNKNOWN", "Enterprise", "sla_breach")
+    check_filter(page, conn, "NORTHLINE", "Enterprise", "sla_breach")
+    # Opening an order and going back keeps the filters
+    page.locator("#rows a").first.click()
+    page.wait_for_selector("#order h1")
+    page.go_back()
+    page.wait_for_selector("#problems:not([hidden])")
+    wait_until_ready(page)
+    check(page.input_value("select[name=carrier]") == "NORTHLINE", "Back keeps the filters")
+    page.click("#clear-filters")
+    wait_until_ready(page)
 
     # One order of each type
     for kind in TYPES:
         row = conn.execute("SELECT * FROM exceptions WHERE type = ? ORDER BY amount_cents DESC, id", (kind,)).fetchone()
         open_order(page, row["order_id"])
-        panel = page.inner_text("#panel")
-        check(money(row["amount_cents"]) in panel and row["problem"] in panel, f"{row['id']} shows its amount and problem")
+        text = page.inner_text("#order")
+        check(money(row["amount_cents"]) in text and row["problem"] in text, f"{row['id']} shows its amount and problem")
+        check(all(word in page.inner_text(".compare thead") for word in ("Order", "Tracking", "Bill")), "side by side")
         disputes = conn.execute("SELECT COUNT(*) FROM exceptions WHERE order_id = ? AND type = 'billing_overcharge'",
                                 (row["order_id"],)).fetchone()[0]
         check(page.locator("[data-dispute]").count() == disputes, f"dispute buttons on {row['order_id']}")
-        if name == "laptop":
-            check(page.locator("#panel h2").bounding_box()["y"] >= 0, "the panel stays in view after choosing a low row")
-        else:
-            page.wait_for_timeout(700)
-            top = page.locator("#panel").bounding_box()["y"]
-            check(0 <= top < height / 2, "choosing a row brings the panel into view")
-        page.click("#raw-toggle")
-        check(page.locator("#raw-records pre").first.is_visible(), "raw records open")
+        page.get_by_text("Raw records").click()
+        check(page.locator("#order .raw pre").first.is_visible(), "raw records open")
         no_sideways_scroll(page, f"{name}, {row['id']}")
 
     # An order with no match, and an order with two problems
     orphan = conn.execute("SELECT order_id FROM exceptions WHERE rule = 'charge_without_order'").fetchone()[0]
     open_order(page, orphan)
-    check("No matching order" in page.inner_text("#panel"), "an orphan explains itself")
+    check("No matching order" in page.inner_text("#order"), "an orphan explains itself")
     both = conn.execute("SELECT order_id, SUM(amount_cents) AS cents FROM exceptions WHERE type IN ('sla_breach', 'billing_overcharge') "
                         "GROUP BY order_id HAVING COUNT(DISTINCT type) = 2").fetchone()
     open_order(page, both["order_id"])
-    check(money(both["cents"]) in page.inner_text(".at-risk"), "two problems are added together")
+    check(page.inner_text(".order-head .amount") == money(both["cents"]), "two problems are added together")
     bill = conn.execute("SELECT * FROM exceptions WHERE order_id = ? AND type = 'billing_overcharge'", (both["order_id"],)).fetchone()
     check(page.inner_text("[data-dispute]") == f"Dispute {money(bill['amount_cents'])} overcharge", "the button names the overcharge alone")
-    page.locator("#panel").screenshot(path=SHOTS / f"{name}_two_problems.png")
+    page.screenshot(path=SHOTS / f"{name}_3_order.png", full_page=True)
 
     # Dispute email
     page.click("[data-dispute]")
@@ -181,52 +231,29 @@ def check_size(browser: Browser, address: str, conn: sqlite3.Connection, name: s
     check("Nothing is sent" in page.inner_text("#email-dialog"), "the email says nothing is sent")
     page.click("#copy-email")
     expect(page.locator("#copy-result")).not_to_be_empty()
-    page.screenshot(path=SHOTS / f"{name}_email.png")
+    page.screenshot(path=SHOTS / f"{name}_4_email.png")
     page.keyboard.press("Escape")
 
-    # Set-aside view
-    page.click("#open-quarantine")
-    page.wait_for_selector("#quarantine-dialog[open]")
-    text = page.inner_text("#quarantine-list")
-    for row in conn.execute("SELECT * FROM quarantine"):
-        check(row["reason"] in text and row["content"][:60] in text, f"set-aside record {row['id']}")
-    page.screenshot(path=SHOTS / f"{name}_set_aside.png")
-    no_sideways_scroll(page, f"{name}, set aside")
-    page.keyboard.press("Escape")
-
-    # Every filter, alone and combined
-    carriers = ["", *summary["by_carrier"]]
-    for carrier in carriers:
-        check_totals(page, conn, carrier=carrier)
-    for tier in ("Enterprise", "Standard"):
-        check_totals(page, conn, tier=tier)
-    for kind in TYPES:
-        check_totals(page, conn, kind=kind)
-    check_totals(page, conn, "NORTHLINE", "Enterprise", "sla_breach")
-    page.evaluate("window.scrollTo(0, 0)")
-    page.screenshot(path=SHOTS / f"{name}_filtered.png")
-    no_sideways_scroll(page, f"{name}, filtered")
-    check_totals(page, conn, "UNKNOWN", "Enterprise", "sla_breach")
-    check("No problems match" in page.inner_text("#list-note"), "the empty state")
-    page.click("#clear-filters")
-    wait_until_ready(page)
-    check(page.inner_text("#total") == money(summary["total_cents"]), "clearing the filters restores the total")
-
-    # The cards filter too
-    page.locator(".card").nth(1).click()
-    wait_until_ready(page)
-    check(page.input_value("select[name=type]") == "billing_overcharge", "a card sets the filter")
-    page.locator(".card").nth(1).click()
-    wait_until_ready(page)
-    check(page.input_value("select[name=type]") == "", "the same card clears it")
+    # Records to fix: the exact reason and the original are one click away
+    go(page, "Records to fix")
+    page.screenshot(path=SHOTS / f"{name}_5_records_to_fix.png", full_page=True)
+    for row in conn.execute("SELECT * FROM quarantine").fetchall():
+        item = page.locator(f"[data-record='{row['id']}']")
+        item.get_by_role("button", name="Fix and replay").click()
+        check(row["reason"] in item.inner_text() and row["content"][:60] in item.inner_text(), f"set-aside record {row['id']}")
+    no_sideways_scroll(page, f"{name}, records to fix")
 
     # Keyboard only
-    second = page.locator(".row-button").nth(1)
+    go(page, "Problems")
+    second = page.locator("#rows a").nth(1)
+    order_id = second.get_attribute("href").split("/")[1]
     second.focus()
     page.keyboard.press("Enter")
-    expect(page.locator("#panel h2")).to_contain_text(second.inner_text())
-    check(second.get_attribute("aria-pressed") == "true", "a row works with the keyboard")
+    expect(page.locator("#order h1")).to_have_text(order_id)
 
+    # An order that does not exist gives a message, not a blank page
+    page.goto(f"{address}/#order/NOPE-1")
+    expect(page.locator("#order")).to_contain_text("no open problem")
     check(problems == [], f"browser console errors: {problems}")
     page.close()
 
@@ -236,10 +263,9 @@ def check_replay(browser: Browser, address: str, conn: sqlite3.Connection) -> No
     page = browser.new_page(viewport={"width": 390, "height": 844})
     problems = watch_for_errors(page)
     page.goto(address)
-    wait_until_ready(page)
+    go(page, "Records to fix")
     before = summarize(conn)
-    page.click("#open-quarantine")
-    record = page.locator("#quarantine-list article").filter(has_text="INV-3901")
+    record = page.locator("#fix-list li").filter(has_text="INV-3901")
     record.get_by_role("button", name="Fix and replay").click()
     box = record.get_by_label("amount")
     check(box.input_value() == "one hundred", "each field has its own box")
@@ -248,11 +274,12 @@ def check_replay(browser: Browser, address: str, conn: sqlite3.Connection) -> No
     expect(record).to_contain_text("Still not usable")
     record.get_by_label("amount").fill("100.00")
     record.get_by_role("button", name="Replay this record").click()
-    expect(page.locator("#quarantine-result")).to_contain_text("The record was loaded")
-    page.screenshot(path=SHOTS / "phone_replay.png")
+    expect(page.locator("#fix-result")).to_contain_text("The record was loaded")
+    page.screenshot(path=SHOTS / "phone_6_fixed.png")
     no_sideways_scroll(page, "replay")
     after = summarize(conn)
     check(after["quarantined"] == before["quarantined"] - 1, "one record fewer is set aside")
+    go(page, "Overview")
     check(page.inner_text("#total") == money(after["total_cents"]) != money(before["total_cents"]), "the total follows")
     check(problems == [], f"browser console errors: {problems}")
     page.close()
@@ -260,7 +287,7 @@ def check_replay(browser: Browser, address: str, conn: sqlite3.Connection) -> No
 
 def check_actions(browser: Browser, address: str, conn: sqlite3.Connection) -> None:
     """Approve a dispute, then mark it resolved. The total must stay the same."""
-    page = browser.new_page(viewport={"width": 1440, "height": 1060})
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
     problems = watch_for_errors(page)
     page.goto(address)
     wait_until_ready(page)
@@ -268,6 +295,7 @@ def check_actions(browser: Browser, address: str, conn: sqlite3.Connection) -> N
     total = page.inner_text("#total")
     open_order(page, row["order_id"])
     decision = page.locator(f"[data-problem='{row['id']}']")
+    page.get_by_text("Approve, resolve or escalate").click()
     page.fill("#action-note", "<b>checked with finance</b>")
     decision.get_by_role("button", name="Approve dispute").click()
     expect(decision).to_contain_text("Dispute approved")
@@ -276,36 +304,40 @@ def check_actions(browser: Browser, address: str, conn: sqlite3.Connection) -> N
     expect(decision.locator("strong")).to_have_text("Resolved")
     check(decision.get_by_role("button").all_inner_texts() == ["Reopen"], "a resolved problem can only be reopened")
     check(page.locator(f"[data-dispute='{row['id']}']").count() == 0, "no dispute button once it is resolved")
-    check("(resolved)" in page.inner_text("#rows tr.selected"), "the list shows that it is resolved")
     check(page.locator(".history li").count() == 2, "the history has both steps")
+    page.screenshot(path=SHOTS / "laptop_6_decision.png", full_page=True)
+    go(page, "Problems")
+    show_every_row(page)
+    check("(resolved)" in page.inner_text(f"#rows a[href='#order/{row['order_id']}']"), "the list shows that it is resolved")
+    go(page, "Overview")
     check(page.inner_text("#total") == total, "the total does not change")
-    check(f"Resolved: {money(row['amount_cents'])}" in page.inner_text("#decisions"), "resolved money is shown separately")
-    page.locator("#panel").screenshot(path=SHOTS / "laptop_actions.png")
+    page.get_by_text("How sure are we?").click()
+    check(f"{money(row['amount_cents'])} is marked resolved" in page.inner_text("#notes"), "resolved money is shown separately")
     check(problems == [], f"browser console errors: {problems}")
     page.close()
 
 
 def check_dirty_feed(browser: Browser, address: str, conn: sqlite3.Connection, original_total: int) -> None:
     """Push every batch, then reset."""
-    page = browser.new_page(viewport={"width": 1440, "height": 1060})
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
     problems = watch_for_errors(page)
     page.goto(address)
-    wait_until_ready(page)
+    go(page, "Records to fix")
     for number in (1, 2, 3):
         page.click("#simulate")
         expect(page.locator("#demo-result")).to_contain_text(f"Batch {number} of 3")
-        check(page.inner_text("#total") == money(summarize(conn)["total_cents"]), f"the total after batch {number}")
+        check(money(summarize(conn)["total_cents"]) in page.inner_text("#demo-result"), f"the total after batch {number}")
         if number == 1:
             check('"delivery_promise" was read as "promised_date"' in page.inner_text("#demo-result"), "the renamed column is explained")
-            page.locator("#demo").screenshot(path=SHOTS / "laptop_dirty_feed.png")
+            page.locator(".demo").screenshot(path=SHOTS / "laptop_7_dirty_feed.png")
     check(page.locator("#simulate").is_disabled(), "no fourth batch")
     check("demo data has changed" in page.inner_text("#changed"), "the page says the data has changed")
-    page.screenshot(path=SHOTS / "laptop_changed.png")
     page.click("#open-reset")
     page.click("#confirm-reset")
     expect(page.locator("#demo-result")).to_contain_text("original sample data is back")
-    check(page.inner_text("#total") == money(original_total), "reset restores the total")
     check(page.locator("#changed").is_hidden(), "the change notice is gone")
+    go(page, "Overview")
+    check(page.inner_text("#total") == money(original_total), "reset restores the total")
     check(problems == [], f"browser console errors: {problems}")
     page.close()
 

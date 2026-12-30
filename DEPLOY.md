@@ -67,7 +67,7 @@ Render deploys again by itself. That is expected.
 Open a private window (Ctrl+Shift+N) where you are signed in to nothing. Open both links.
 
 - GitHub: the README shows, without asking you to sign in. If you get a 404, the repository is private. Change it under **Settings > General > Danger Zone**.
-- Render: the dashboard loads. Click a row, try each filter, open a dispute email and the set-aside view. Try it once on your phone.
+- Render: the dashboard loads. Open each of the three pages, open a problem, try each filter and open a dispute email. Try it once on your phone.
 
 ## 5. The free plan sleeps
 
